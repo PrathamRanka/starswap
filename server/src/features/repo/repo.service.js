@@ -3,7 +3,6 @@ import authRepository from '../auth/auth.repository.js';
 import githubClient from '../../utils/githubClient.js';
 import redis from '../../config/redis.js';
 import prisma from '../../config/prisma.js';
-import swipeService from '../swipe/swipe.service.js';
 
 class CustomError extends Error {
   constructor(message, statusCode) {
@@ -80,14 +79,11 @@ const repoService = {
 
     try {
       const newRepo = await repoRepository.createRepo(repoInput);
-      // Flush global feed caches so this new repo appears immediately
+      // Bump the cache generation instead of running Redis KEYS on a hot path.
       try {
-        const keys = await redis.keys('feed:cache:*');
-        if (keys.length > 0) {
-          await redis.del(keys);
-        }
-      } catch (e) {
-        console.error('Failed to clear feed cache:', e);
+        await redis.incr('feed:version');
+      } catch (error) {
+        console.warn('Failed to bump feed cache generation:', error.message);
       }
       
       return newRepo;
@@ -120,14 +116,11 @@ const repoService = {
       console.error('Failed to purge historical swipes during pitch update:', e);
     }
 
-    // Flush feed caches so the new pitch propagates
+    // Bump the cache generation instead of scanning all feed keys.
     try {
-      const keys = await redis.keys('feed:cache:*');
-      if (keys.length > 0) {
-        await redis.del(keys);
-      }
-    } catch (e) {
-      console.error('Failed to clear feed cache:', e);
+      await redis.incr('feed:version');
+    } catch (error) {
+      console.warn('Failed to bump feed cache generation:', error.message);
     }
 
     return updatedRepo;
@@ -156,6 +149,7 @@ const repoService = {
 
       if (latestStars !== repo.githubStars) {
         await repoRepository.updateRepoStars(repoId, latestStars);
+        await redis.incr('feed:version');
       }
 
       return {
@@ -167,11 +161,15 @@ const repoService = {
     }
   },
 
-  async generateFeed(userId, cursorId, limit = 10) {
-    // Fire-and-forget background worker to purge un-starred repos from the local database
-    swipeService.syncStaleSwipes(userId).catch(e => console.error('[Background Sync Error]', e.message));
-
-    const cacheKey = `feed:cache:${userId}:${cursorId || 'start'}`;
+  async generateFeed(userId, cursorId, limit = 10, filters = {}) {
+    const filterKey = Buffer.from(JSON.stringify({ ...filters, limit })).toString('base64url');
+    let cacheVersion = '0';
+    try {
+      cacheVersion = await redis.get('feed:version') || '0';
+    } catch (error) {
+      console.warn('Feed cache generation unavailable:', error.message);
+    }
+    const cacheKey = `feed:cache:${cacheVersion}:${userId}:${cursorId || 'start'}:${filterKey}`;
     
     let repos = null;
     let cachedFeed = null;
@@ -191,7 +189,7 @@ const repoService = {
     } 
     
     if (!repos) {
-      repos = await repoRepository.getFeed(userId, limit, null, cursorId);
+      repos = await repoRepository.getFeed(userId, limit, null, cursorId, filters);
       if (repos && repos.length > 0) {
         try {
           await redis.set(cacheKey, JSON.stringify(repos), { EX: 60 });
@@ -203,16 +201,12 @@ const repoService = {
       }
     }
 
-    const shuffled = [...repos];
-    for (let i = shuffled.length - 1; i > 0; i--) {
-      const swapWith = Math.max(0, i - Math.floor(Math.random() * 2));
-      [shuffled[i], shuffled[swapWith]] = [shuffled[swapWith], shuffled[i]];
-    }
-
+    // Preserve the repository query order so trending/popular/recent sort modes
+    // remain meaningful across pages.
     const nextCursor = repos.length === limit ? repos[repos.length - 1].id : null;
 
     return {
-      feed: shuffled,
+      feed: repos,
       nextCursor
     };
   }

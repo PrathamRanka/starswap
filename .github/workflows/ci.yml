@@ -18,7 +18,11 @@ jobs:
     name: Validate Compose configuration
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+      - name: Validate GitHub Actions workflows
+        uses: reviewdog/action-actionlint@v1
+      - name: Validate operations shell scripts
+        run: bash -n ops/backup-postgres.sh && bash -n ops/restore-postgres.sh
       - name: Validate Docker Compose configuration
         run: |
           cp .env.example .env
@@ -32,13 +36,17 @@ jobs:
       run:
         working-directory: ./server
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
           cache: npm
           cache-dependency-path: server/package-lock.json
       - run: npm ci
+      - name: Check backend JavaScript syntax
+        run: find src test -name '*.js' -print0 | xargs -0 -n1 node --check
+      - name: Run backend tests
+        run: npm test
       - name: Validate Prisma schema
         run: npx prisma validate
         env:
@@ -55,8 +63,8 @@ jobs:
       run:
         working-directory: ./client
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
           cache: npm
@@ -69,3 +77,9 @@ jobs:
           BACKEND_ORIGIN: http://backend:5000
       - name: Build frontend Docker image
         run: docker build -t starswap-frontend:ci .
+      - name: Install Playwright
+        run: npm install --no-save @playwright/test
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Run browser smoke tests
+        run: npm run test:e2e

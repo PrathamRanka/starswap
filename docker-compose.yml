@@ -1,7 +1,16 @@
+x-default-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
 services:
   caddy:
     image: caddy:2-alpine
     restart: unless-stopped
+    mem_limit: 128m
+    cpus: 0.25
+    logging: *default-logging
     environment:
       APP_DOMAIN: ${APP_DOMAIN:?Set APP_DOMAIN in .env}
     ports:
@@ -21,12 +30,16 @@ services:
       - edge
 
   frontend:
+    image: ghcr.io/${GHCR_OWNER:-prathamranka}/starswap-frontend:${IMAGE_TAG:-latest}
     build:
       context: ./client
       dockerfile: Dockerfile
       args:
         BACKEND_ORIGIN: ${BACKEND_ORIGIN:-http://backend:5000}
     restart: unless-stopped
+    mem_limit: 768m
+    cpus: 1.0
+    logging: *default-logging
     environment:
       NODE_ENV: production
       PORT: 3000
@@ -48,10 +61,14 @@ services:
       - app
 
   backend:
+    image: ghcr.io/${GHCR_OWNER:-prathamranka}/starswap-backend:${IMAGE_TAG:-latest}
     build:
       context: ./server
       dockerfile: Dockerfile
     restart: unless-stopped
+    mem_limit: 768m
+    cpus: 1.0
+    logging: *default-logging
     env_file:
       - .env
     environment:
@@ -80,6 +97,9 @@ services:
   database:
     image: postgres:16-alpine
     restart: unless-stopped
+    mem_limit: 1g
+    cpus: 1.0
+    logging: *default-logging
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-starswap}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
@@ -97,7 +117,10 @@ services:
   redis:
     image: redis:7-alpine
     restart: unless-stopped
-    command: ["redis-server", "--appendonly", "yes", "--appendfsync", "everysec"]
+    mem_limit: 256m
+    cpus: 0.5
+    logging: *default-logging
+    command: ["redis-server", "--appendonly", "yes", "--appendfsync", "everysec", "--maxmemory", "192mb", "--maxmemory-policy", "volatile-lru"]
     volumes:
       - redis_data:/data
     healthcheck:

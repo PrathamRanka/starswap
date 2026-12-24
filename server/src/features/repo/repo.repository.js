@@ -37,7 +37,7 @@ const repoRepository = {
     });
   },
 
-  async getFeed(userId, limit, cursorScore, cursorId) {
+  async getFeed(userId, limit, cursorScore, cursorId, filters = {}) {
     // To achieve scalable feed generation without extensive left joins,
     // we use a cursor-based approach ordered by visibilityScore DESC, id DESC.
     // We filter out repos the user has already swiped on.
@@ -49,9 +49,11 @@ const repoRepository = {
     const whereClause = {
       isActive: true,
       ownerId: { not: userId }, // never show the user their own repos
-      swipes: {
-        none: { userId }
-      }
+      swipes: { none: { userId } },
+      ...(filters.language ? { language: { equals: filters.language, mode: 'insensitive' } } : {}),
+      ...(Number.isInteger(filters.minStars) && filters.minStars > 0
+        ? { githubStars: { gte: filters.minStars } }
+        : {})
     };
 
     let cursorObj = undefined;
@@ -72,10 +74,11 @@ const repoRepository = {
           }
         }
       },
-      orderBy: [
-        { visibilityScore: 'desc' },
-        { id: 'desc' }
-      ]
+      orderBy: filters.sort === 'popular'
+        ? [{ githubStars: 'desc' }, { id: 'desc' }]
+        : filters.sort === 'recent'
+          ? [{ createdAt: 'desc' }, { id: 'desc' }]
+          : [{ visibilityScore: 'desc' }, { id: 'desc' }]
     });
   }
 };

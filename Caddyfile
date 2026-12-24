@@ -6,6 +6,10 @@
 		reverse_proxy backend:5000
 	}
 
+	handle /metrics {
+		reverse_proxy backend:5000
+	}
+
 	handle /health/* {
 		reverse_proxy backend:5000
 	}

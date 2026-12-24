@@ -62,6 +62,8 @@ Edit `.env` and set:
 - `GITHUB_CALLBACK_URL`: `https://your-hostname/api/auth/github/callback`
 - `SESSION_SECRET`: a unique random value, for example `openssl rand -base64 48`
 - `POSTGRES_PASSWORD`: a long random alphanumeric password
+- `METRICS_TOKEN`: optional long random bearer token for the Prometheus endpoint
+- `ENCRYPTION_KEY`: optional separate token-encryption key. Do not rotate it without planning to re-encrypt stored GitHub tokens.
 
 The GitHub OAuth application callback URL must exactly match `GITHUB_CALLBACK_URL`. Caddy rewrites this public callback path to the backend's internal `/api/v1/auth/github/callback` route. The callback is served on the same public origin as the frontend.
 
@@ -88,7 +90,7 @@ The backend applies committed Prisma migrations during startup. Do not run `pris
 
 ## 6. Updates and rollback
 
-Pull the intended release and rebuild:
+For a source-based deployment, pull the intended release and rebuild:
 
 ```bash
 git pull --ff-only
@@ -96,6 +98,8 @@ docker compose up --build -d
 docker compose ps
 docker compose logs --tail=200 backend
 ```
+
+For prebuilt images, publish a version tag such as `v1.2.0` and set `GHCR_OWNER` in the VM's `.env`. The `Publish Container Images` workflow builds and pushes both images. If you configured the optional VM deployment secrets, the `Deploy VM` workflow pulls the immutable commit-tagged images and restarts the stack. See [release workflow setup](../operations/reliability-security-release.md).
 
 Before upgrading, take a database backup using the [operations runbook](../operations/runbook.md). Keep the previous Git commit/tag available for rollback. If a migration is destructive or irreversible, plan a compatible application/database rollout rather than assuming an image rollback will restore the old schema.
 

@@ -88,6 +88,9 @@ model Repo {
   @@index([visibilityScore])
   @@index([isActive, visibilityScore(sort: Desc), id(sort: Desc)])
   @@index([isActive, githubStars(sort: Desc)])
+  @@index([isActive, language, visibilityScore(sort: Desc), id(sort: Desc)])
+  @@index([isActive, language, githubStars(sort: Desc), id(sort: Desc)])
+  @@index([isActive, createdAt(sort: Desc), id(sort: Desc)])
 }
 
 model SwipeAction {
@@ -116,6 +119,20 @@ model ActivityStreak {
   longest    Int       @default(0)
   lastActive DateTime?
   user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model OutboxEvent {
+  id         String   @id @default(uuid())
+  type       String
+  payload    Json
+  status     String   @default("PENDING")
+  attempts   Int      @default(0)
+  nextRunAt  DateTime @default(now())
+  lastError  String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([status, nextRunAt])
 }
 
 model AbuseLog {

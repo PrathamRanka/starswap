@@ -3,6 +3,8 @@ import app from './app.js';
 import startGithubSyncJob from './jobs/githubSync.job.js';
 import startAbuseMonitorJob from './jobs/abuseMonitor.job.js';
 import startLeaderboardRecalcJob from './jobs/leaderboardRecalc.job.js';
+import startOutboxWorker from './jobs/outbox.job.js';
+import startStaleSwipeSyncJob from './jobs/staleSwipeSync.job.js';
 import prisma from './config/prisma.js';
 import redisClient from './config/redis.js';
 import logger from './utils/logger.js';
@@ -14,6 +16,8 @@ const server = app.listen(PORT, () => {
   startGithubSyncJob();
   startAbuseMonitorJob();
   startLeaderboardRecalcJob();
+  startOutboxWorker();
+  startStaleSwipeSyncJob();
 });
 
 let shuttingDown = false;

@@ -12,7 +12,11 @@ export default function SwipePage() {
   const { user, isLoading: authLoading } = useAuth();
   const [feed, setFeed] = useState<FeedItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [cursor, setCursor] = useState<string | null>(null);
+  const [language, setLanguage] = useState("");
+  const [minStars, setMinStars] = useState("0");
+  const [sort, setSort] = useState<"trending" | "popular" | "recent">("trending");
   const [toast, setToast] = useState<{ message: string; id: number } | null>(null);
 
   const showToast = (message: string) => {
@@ -24,16 +28,18 @@ export default function SwipePage() {
   };
 
   const fetchFeed = async (currentCursor: string | null = null) => {
+    if (loadingMore || !currentCursor) return;
+    setLoadingMore(true);
     try {
-      const result = await repositoryApi.getFeed(currentCursor || undefined, 10);
+      const result = await repositoryApi.getFeed(currentCursor || undefined, 10, { language, minStars: Number(minStars), sort });
       if (result.success) {
-        setFeed(result.data);
+        setFeed(current => currentCursor ? [...current, ...result.data] : result.data);
         setCursor(result.meta?.nextCursor || null);
       }
     } catch (err) {
       console.error("Failed to fetch feed", err);
     } finally {
-      if (!currentCursor) setLoading(false);
+      setLoadingMore(false);
     }
   };
 
@@ -43,7 +49,7 @@ export default function SwipePage() {
     let cancelled = false;
     const loadFeed = async () => {
       try {
-        const result = await repositoryApi.getFeed(undefined, 10);
+        const result = await repositoryApi.getFeed(undefined, 10, { language, minStars: Number(minStars), sort });
         if (!cancelled && result.success) {
           setFeed(result.data);
           setCursor(result.meta?.nextCursor || null);
@@ -55,19 +61,23 @@ export default function SwipePage() {
       }
     };
 
-    void loadFeed();
+    const timer = setTimeout(() => { void loadFeed(); }, 250);
     return () => {
+      clearTimeout(timer);
       cancelled = true;
     };
-  }, [user]);
+  }, [user, language, minStars, sort]);
 
-  const handleSwipeLeft = (repo: FeedItem) => {
-    swipeApi.submitSwipe(repo.id, 'SKIP');
+  const handleSwipeLeft = async (repo: FeedItem) => {
+    const result = await swipeApi.submitSwipe(repo.id, 'SKIP');
+    if (!result.success) showToast(result.error.message || 'Could not skip this repository.');
   };
 
-  const handleSwipeRight = (repo: FeedItem) => {
-    swipeApi.submitSwipe(repo.id, 'STAR');
-    showToast(`Starred ${repo.name} on GitHub!`);
+  const handleSwipeRight = async (repo: FeedItem) => {
+    const result = await swipeApi.submitSwipe(repo.id, 'STAR');
+    showToast(result.success
+      ? `Star queued for ${repo.name}. GitHub sync will finish shortly.`
+      : result.error.message || 'Could not star this repository.');
   };
 
   if (authLoading || (user && loading)) {
@@ -95,6 +105,24 @@ export default function SwipePage() {
         <div className="absolute inset-0 z-0 bg-[radial-gradient(ellipse_at_top,var(--tw-gradient-stops))] from-gray-900 via-black to-black"></div>
         
         <div className="z-10 w-full max-w-md px-4 flex flex-col items-center">
+           <div className="mb-5 grid w-full grid-cols-3 gap-2 text-xs">
+             <label className="flex flex-col gap-1 text-white/50">
+               Language
+               <input value={language} onChange={event => setLanguage(event.target.value)} placeholder="Any" maxLength={40} className="rounded-lg border border-white/10 bg-white/5 px-2 py-2 text-white outline-none focus:border-white/30" />
+             </label>
+             <label className="flex flex-col gap-1 text-white/50">
+               Min stars
+               <input type="number" min="0" max="10000000" value={minStars} onChange={event => setMinStars(event.target.value)} className="rounded-lg border border-white/10 bg-white/5 px-2 py-2 text-white outline-none focus:border-white/30" />
+             </label>
+             <label className="flex flex-col gap-1 text-white/50">
+               Sort
+               <select value={sort} onChange={event => setSort(event.target.value as "trending" | "popular" | "recent")} className="rounded-lg border border-white/10 bg-[#111] px-2 py-2 text-white outline-none focus:border-white/30">
+                 <option value="trending">Trending</option>
+                 <option value="popular">Most stars</option>
+                 <option value="recent">Newest</option>
+               </select>
+             </label>
+           </div>
            <h1 className="text-white/50 text-sm font-semibold tracking-widest uppercase mb-8 text-center flex flex-col gap-2">
               <span>Discover Open Source</span>
               <span className="text-xs font-normal text-white/30 lowercase bg-white/5 px-4 py-1.5 rounded-full border border-white/10 w-fit self-center">
@@ -109,7 +137,7 @@ export default function SwipePage() {
                onSwipeLeft={handleSwipeLeft} 
                onSwipeRight={handleSwipeRight} 
                onReachEnd={() => {
-                  if (cursor) fetchFeed(cursor);
+                  if (cursor && !loadingMore) void fetchFeed(cursor);
                }}
              />
            ) : (

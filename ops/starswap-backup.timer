@@ -1,0 +1,11 @@
+[Unit]
+Description=Run StarSwap PostgreSQL backup daily
+
+[Timer]
+OnCalendar=*-*-* 02:00:00
+Persistent=true
+RandomizedDelaySec=15m
+Unit=starswap-backup.service
+
+[Install]
+WantedBy=timers.target

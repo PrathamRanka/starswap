@@ -1,16 +1,21 @@
+const write = (level, message, context = {}) => {
+  const safeContext = typeof context === 'string' ? { stack: context } : (context || {});
+  const entry = {
+    timestamp: new Date().toISOString(),
+    level,
+    message: typeof message === 'string' ? message : 'Application event',
+    ...safeContext
+  };
+  const output = JSON.stringify(entry);
+  if (level === 'ERROR') console.error(output);
+  else if (level === 'WARN') console.warn(output);
+  else console.log(output);
+};
+
 const logger = {
-  info: (message) => {
-    const timestamp = new Date().toISOString();
-    console.log(JSON.stringify({ level: 'INFO', timestamp, message }));
-  },
-  warn: (message) => {
-    const timestamp = new Date().toISOString();
-    console.warn(JSON.stringify({ level: 'WARN', timestamp, message }));
-  },
-  error: (message, stack = undefined) => {
-    const timestamp = new Date().toISOString();
-    console.error(JSON.stringify({ level: 'ERROR', timestamp, message, stack }));
-  }
+  info: (message, context) => write('INFO', message, context),
+  warn: (message, context) => write('WARN', message, context),
+  error: (message, context) => write('ERROR', message, context)
 };
 
 export default logger;

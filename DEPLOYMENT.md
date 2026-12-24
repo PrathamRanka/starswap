@@ -14,7 +14,7 @@ Start with the [AWS EC2 / Oracle Cloud deployment guide](./docs/deployment/aws-e
 | PostgreSQL | `postgres:16-alpine` | Internal data network | Durable data |
 | Redis | `redis:7-alpine` | Internal data network | Sessions, cache, rate limiting |
 
-Only Caddy publishes host ports. The frontend and backend share a single public origin. Caddy forwards `/api/*` and `/health/*` to the backend and all other requests to Next.js. It rewrites the public API prefix to the backend's `/api/v1/*` route prefix. This keeps session cookies first-party.
+Only Caddy publishes host ports. The frontend and backend share a single public origin. Caddy forwards `/api/*`, `/health/*`, and `/metrics` to the backend and all other requests to Next.js. It rewrites the public API prefix to the backend's `/api/v1/*` route prefix. This keeps session cookies first-party.
 
 ## Environment variables
 
@@ -30,7 +30,11 @@ All deployment variables are configured in the root `.env` file. Start from `.en
 | `GITHUB_CLIENT_SECRET` | Yes | GitHub OAuth application client secret |
 | `GITHUB_CALLBACK_URL` | Yes | Public OAuth callback URL, same origin as the frontend |
 | `GITHUB_TOKEN` | No | Optional token for higher GitHub REST API limits |
-| `SESSION_SECRET` | Yes | Long, random session signing secret |
+| `SESSION_SECRET` | Yes | At least 32 characters; signs sessions and is the fallback token encryption key |
+| `ENCRYPTION_KEY` | No | Separate token-encryption key. Changing it requires a token re-encryption plan. |
+| `METRICS_TOKEN` | No | Bearer token that enables the protected Prometheus `/metrics` endpoint |
+| `GHCR_OWNER` | No | Lowercase GHCR owner; defaults to `prathamranka` |
+| `IMAGE_TAG` | No | Prebuilt image tag; defaults to `latest` |
 | `POSTGRES_USER` | No | Database user; defaults to `starswap` |
 | `POSTGRES_PASSWORD` | Yes | Strong database password |
 | `POSTGRES_DB` | No | Database name; defaults to `starswap` |
@@ -52,16 +56,16 @@ The backend container runs `npm start`, which applies committed Prisma migration
 - `GET /health/live`: liveness only
 - `GET /health/ready`: checks PostgreSQL and Redis and returns 503 if either is unavailable
 
-Docker Compose uses backend readiness and service health checks to sequence startup. Caddy handles public TLS certificates and renewals. Keep ports 80 and 443 reachable for certificate issuance and renewal.
+Docker Compose uses backend readiness and service health checks to sequence startup. It also applies per-container memory/CPU ceilings and rotates JSON logs at 10 MB per file (five files retained). Caddy handles public TLS certificates and renewals. Keep ports 80 and 443 reachable for certificate issuance and renewal.
 
 ## Frontend-only or split deployments
 
 The Next.js configuration supports `BACKEND_ORIGIN` for a deployment where Next.js rewrites `/api/*` to a separately hosted backend. Set it as a Docker build argument or in the root `.env` before rebuilding the frontend image. The default self-hosted Compose topology does not require a browser-visible backend hostname. If you split frontend and backend across different public sites, revisit cookie `SameSite` / `Secure` settings, CORS, OAuth callback behavior, and trusted proxy configuration before going live.
 
-## CI and release checks
+## CI, tests and release checks
 
-GitHub Actions validates Prisma, generates the Prisma client, runs frontend lint/build, validates Compose and Caddy configuration, and builds the backend and frontend Docker images. CI does not provision cloud resources or verify external OAuth credentials, DNS, firewall rules, managed database connectivity, or live TLS issuance.
+GitHub Actions runs backend unit tests, Prisma validation/generation, frontend lint/build, Playwright browser smoke tests, Compose/Caddy validation, and both Docker image builds. Pushing a `v*` tag publishes versioned and immutable SHA-tagged images to GHCR. The optional Deploy VM workflow can pull those images over SSH after a successful publish. Configure its repository secrets as documented in [reliability and release engineering](./docs/operations/reliability-security-release.md). CI does not provision cloud resources or verify external OAuth credentials, DNS, firewall rules, managed database connectivity, or live TLS issuance.
 
 ## Operations
 
-See the [operations runbook](./docs/operations/runbook.md) for backups, restore, upgrades, and security checks. See [production topology](./docs/architecture/production-topology.md) for network boundaries and scaling notes.
+The API supports a protected `/metrics` endpoint when `METRICS_TOKEN` is configured. See the [operations runbook](./docs/operations/runbook.md) for backup and restore commands, and [reliability and release engineering](./docs/operations/reliability-security-release.md) for OAuth/CSRF controls, outbox retries, tests, metrics and CI/CD setup. See [production topology](./docs/architecture/production-topology.md) for network boundaries and scaling notes.

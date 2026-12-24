@@ -14,7 +14,7 @@ export const submitRepo = async (req, res, next) => {
     res.json({ success: true, data: { repositoryId: result.id } });
   } catch (err) {
     if (err.name === 'ZodError') {
-      return res.status(400).json({ success: false, error: { code: 'INVALID_INPUT', message: err.errors[0].message } });
+      return res.status(400).json({ success: false, error: { code: 'INVALID_INPUT', message: err.issues?.[0]?.message || err.errors?.[0]?.message || 'Validation failed.' } });
     }
     if (err.statusCode) {
       return res.status(err.statusCode).json({ success: false, error: { code: 'HTTP_ERROR', message: err.message } });
@@ -60,10 +60,25 @@ export const syncRepo = async (req, res, next) => {
 
 export const getFeed = async (req, res, next) => {
   try {
-    const limit = parseInt(req.query.limit) || 10;
-    const cursor = req.query.cursor || null;
-
-    const result = await repoService.generateFeed(req.session.userId, cursor, Math.min(limit, 20));
+    const limitValue = Number(req.query.limit ?? 10);
+    const minStarsValue = Number(req.query.minStars ?? 0);
+    if (!Number.isInteger(limitValue) || limitValue < 1 || limitValue > 20) {
+      return res.status(400).json({ success: false, error: { code: 'INVALID_LIMIT', message: 'limit must be an integer between 1 and 20.' } });
+    }
+    if (!Number.isInteger(minStarsValue) || minStarsValue < 0) {
+      return res.status(400).json({ success: false, error: { code: 'INVALID_MIN_STARS', message: 'minStars must be a non-negative integer.' } });
+    }
+    const sort = req.query.sort || 'trending';
+    if (!['trending', 'popular', 'recent'].includes(sort)) {
+      return res.status(400).json({ success: false, error: { code: 'INVALID_SORT', message: 'sort must be trending, popular, or recent.' } });
+    }
+    const language = typeof req.query.language === 'string' ? req.query.language.trim().slice(0, 40) : '';
+    const cursor = typeof req.query.cursor === 'string' ? req.query.cursor : null;
+    if (cursor && !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(cursor)) {
+      return res.status(400).json({ success: false, error: { code: 'INVALID_CURSOR', message: 'cursor must be a valid repository id.' } });
+    }
+    const filters = { language, minStars: minStarsValue, sort };
+    const result = await repoService.generateFeed(req.session.userId, cursor, limitValue, filters);
 
     res.json({
       success: true,
