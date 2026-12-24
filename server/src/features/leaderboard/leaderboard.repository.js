@@ -2,7 +2,7 @@ const leaderboardRepository = {
 
   async findUsersByIds(prisma, userIds) {
     return prisma.user.findMany({
-      where: { id: { in: userIds } },
+      where: { id: { in: userIds }, isBlocked: false, trustScore: { gt: 0 } },
       select: {
         id: true,
         username: true,
