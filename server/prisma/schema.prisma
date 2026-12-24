@@ -118,6 +118,20 @@ model ActivityStreak {
   user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
+model OutboxEvent {
+  id         String   @id @default(uuid())
+  type       String
+  payload    Json
+  status     String   @default("PENDING")
+  attempts   Int      @default(0)
+  nextRunAt  DateTime @default(now())
+  lastError  String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([status, nextRunAt])
+}
+
 model AbuseLog {
   id        String   @id @default(uuid())
   userId    String
