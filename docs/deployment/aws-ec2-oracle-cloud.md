@@ -57,7 +57,7 @@ chmod 600 .env
 Edit `.env` and set:
 
 - `APP_DOMAIN`: the DNS hostname, without scheme or path
-- `APP_URL` and `FRONTEND_URL`: `https://your-hostname`
+- `FRONTEND_URL`: `https://your-hostname`
 - `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`: credentials from your GitHub OAuth application
 - `GITHUB_CALLBACK_URL`: `https://your-hostname/api/v1/auth/github/callback`
 - `SESSION_SECRET`: a unique random value, for example `openssl rand -base64 48`
