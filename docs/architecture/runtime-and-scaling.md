@@ -58,13 +58,15 @@ Redis is not a source of truth. Feed cache and leaderboard projections can be re
 
 ## Observability
 
-The API /metrics endpoint reports HTTP request totals and durations plus process-local runtime metrics. The worker exposes /metrics on internal port 5001 and reports job lease outcomes, job duration, and outbox delivery outcomes. Structured logs carry job/event identifiers and failure context.
+The API /metrics endpoint reports HTTP response totals and request-duration histograms, including cumulative buckets for latency quantiles. Both API and worker expose process-local memory and uptime gauges. The worker endpoint on port 5001 also exposes outbox outcomes, queue-state gauges, scheduled-job lease outcomes, and job durations.
 
-These metrics are useful operational baselines, not distributed traces. OpenTelemetry SDK/exporter wiring should be added when a trace collector and deployment endpoint are selected. Do not claim end-to-end tracing until spans are exported and verified.
+API metrics require the METRICS_TOKEN bearer token. The worker metrics listener is unauthenticated and must remain reachable only on the private application network. Scrape each replica separately so per-process metrics retain an instance label. See [monitoring setup and starter SLOs](../../ops/monitoring/README.md) for Prometheus configuration, alert rules, metric names, and operating thresholds.
+
+Responses include X-Request-Id and X-Trace-Id for log correlation. The trace context is propagated within the Node.js process. StarSwap does not currently export OpenTelemetry spans to a collector, so this is not end-to-end distributed tracing.
 
 ## Performance testing
 
-See ops/performance/README.md. The k6 workflow is manual and targets staging. It starts with a non-mutating health check, and can be pointed at a read-only authenticated route with a dedicated staging cookie.
+See [performance checks](../../ops/performance/README.md). The k6 workflow is manual and targets staging. It starts with a non-mutating health check, and can be pointed at a read-only authenticated route with a dedicated staging cookie.
 
 Record the commit SHA, machine/container limits, dataset size, arrival rate, duration, and p50/p95/p99 before comparing results. Do not infer production capacity from the liveness benchmark.
 
@@ -73,5 +75,5 @@ Record the commit SHA, machine/container limits, dataset size, arrival rate, dur
 - Scale API replicas independently. Redis sessions and global rate limiting are shared.
 - Scale worker replicas only with scheduler lease and outbox ownership protections enabled.
 - Keep PostgreSQL connection pools bounded as replicas increase.
-- Monitor queue age, retry/dead-letter counts, job duration, Redis availability, DB pool saturation, and HTTP p95/p99.
+- Monitor HTTP error ratio and latency histograms, outbox pending/failed counts, job duration, Redis availability, DB pool saturation, and per-instance CPU/memory.
 - Keep Kafka out until measured workload and consumer requirements warrant it.
