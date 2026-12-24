@@ -22,10 +22,9 @@ All deployment variables are configured in the root `.env` file. Start from `.en
 
 | Variable | Required | Description |
 | --- | --- | --- |
-| `APP_DOMAIN` | Yes | Public hostname, without scheme |
-| `APP_URL` | Yes | Public app URL |
+| `APP_DOMAIN` | Yes | Public hostname, without scheme. Use `:80` for local HTTP. |
 | `FRONTEND_URL` | Yes | Exact browser origin allowed by backend CORS |
-| `FRONTEND_URLS` | No | Comma-separated additional exact origins; when set it replaces `FRONTEND_URL` as the CORS allowlist |
+| `FRONTEND_URLS` | No | Comma-separated additional origins; when set it replaces `FRONTEND_URL` as the CORS allowlist |
 | `GITHUB_CLIENT_ID` | Yes | GitHub OAuth application client ID |
 | `GITHUB_CLIENT_SECRET` | Yes | GitHub OAuth application client secret |
 | `GITHUB_CALLBACK_URL` | Yes | OAuth callback URL, same origin as the frontend |
