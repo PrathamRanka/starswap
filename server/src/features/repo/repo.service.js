@@ -201,16 +201,12 @@ const repoService = {
       }
     }
 
-    const shuffled = [...repos];
-    for (let i = shuffled.length - 1; i > 0; i--) {
-      const swapWith = Math.max(0, i - Math.floor(Math.random() * 2));
-      [shuffled[i], shuffled[swapWith]] = [shuffled[swapWith], shuffled[i]];
-    }
-
+    // Preserve the repository query order so trending/popular/recent sort modes
+    // remain meaningful across pages.
     const nextCursor = repos.length === limit ? repos[repos.length - 1].id : null;
 
     return {
-      feed: shuffled,
+      feed: repos,
       nextCursor
     };
   }
