@@ -94,7 +94,7 @@ Set `METRICS_TOKEN` to enable the protected Prometheus endpoint at `/metrics`. I
 
 ## Container resource and log limits
 
-The Compose baseline applies memory/CPU ceilings to each container and rotates Docker JSON logs at 10 MB per file with five files retained. Inspect current usage with `docker stats` and `docker system df`. If the VM is smaller than the documented baseline, lower limits carefully and avoid building images on a memory-constrained production VM. Increase limits only after checking host memory and swap pressure.
+The Compose baseline applies memory/CPU ceilings to each container, caps Redis at 192 MB with volatile-key eviction, and rotates Docker JSON logs at 10 MB per file with five files retained. Inspect current usage with `docker stats` and `docker system df`. If the VM is smaller than the documented baseline, lower limits carefully and avoid building images on a memory-constrained production VM. Increase limits only after checking host memory and swap pressure.
 
 ## Scheduled jobs
 
