@@ -4,11 +4,11 @@ This lightweight workflow applies to feature, bug-fix, security, and infrastruct
 
 ## 1. Requirements
 
-Describe the user or operational problem, acceptance criteria, scope, non-goals, dependencies, and failure modes. Consider authentication, authorization, abuse, privacy, and data handling. Open an issue for substantial work.
+Describe the user or operational problem, target user, acceptance criteria, scope, non-goals, dependencies, and failure modes. For product changes, check the [PRD](../product/PRD.md). Consider authentication, authorization, abuse, privacy, and data handling. Open an issue for substantial work.
 
 ## 2. Design
 
-Inspect existing routes, schema, tests, and patterns. Write an ADR for decisions that affect architecture, persistence, security boundaries, or operations. Plan migrations and rollout order. Prefer backward-compatible changes and expand-and-contract migrations.
+Inspect existing routes, schema, tests, and patterns. Use the [codebase map](../architecture/codebase-map.md) to find the right module. Follow [AGENTS.md](../../AGENTS.md) when using coding agents. Write an ADR for decisions that affect architecture, persistence, security boundaries, or operations. Plan migrations and rollout order. Prefer backward-compatible changes and expand-and-contract migrations.
 
 ## 3. Implementation
 
