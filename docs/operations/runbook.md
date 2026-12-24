@@ -14,7 +14,15 @@ The readiness endpoint returns HTTP 503 if PostgreSQL or Redis is unavailable.
 
 ## PostgreSQL backup
 
-Create a compressed custom-format backup:
+Use the maintained backup script, which verifies the compressed archive, writes a checksum, prunes old local backups, and optionally uploads to S3:
+
+```bash
+bash ops/backup-postgres.sh
+```
+
+Set `BACKUP_S3_URI=s3://YOUR_BUCKET/starswap` and configure AWS CLI credentials for off-host encrypted uploads. Schedule it with cron or a systemd timer as described in [reliability and release engineering](./reliability-security-release.md).
+
+Manual custom-format backup command:
 
 ```bash
 mkdir -p backups
@@ -24,6 +32,12 @@ docker compose exec -T database sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES
 Copy backups off the VM to encrypted object storage or another protected location. A backup stored only on the same VM does not protect against VM or disk loss. Define and test a retention policy.
 
 ## PostgreSQL restore
+
+Prefer the guarded restore script, which validates gzip integrity and requires typing RESTORE before replacing database objects:
+
+```bash
+bash ops/restore-postgres.sh backups/FILE.dump.gz
+```
 
 Restore into a fresh database or a planned maintenance window. The following command drops and recreates objects in the target database, so verify the target before running it:
 
@@ -71,3 +85,8 @@ Do not use `docker compose down -v` in production. The `-v` flag removes named v
 - Monitor free disk space, memory, container restarts, TLS renewal, and health endpoints.
 - Rotate GitHub OAuth credentials and `SESSION_SECRET` if exposed. Rotating the session secret invalidates existing sessions.
 - Configure host-level Docker log rotation and OS security updates.
+
+
+## Metrics and diagnostics
+
+Set `METRICS_TOKEN` to enable the protected Prometheus endpoint at `/metrics`. Include the bearer token in monitoring scrapes and keep the endpoint off public dashboards. Use `X-Request-Id` from an error response to correlate it with structured application logs. See [reliability and release engineering](./reliability-security-release.md) for metrics, security controls, automated tests, and release workflows.
