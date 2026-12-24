@@ -4,7 +4,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "node --test test",
+    "test": "node --test",
     "dev": "nodemon src/server.js",
     "start": "prisma migrate deploy && node src/server.js",
     "test:watch": "node --test --watch test"
