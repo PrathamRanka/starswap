@@ -6,11 +6,11 @@ x-default-logging: &default-logging
 
 services:
   caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
     mem_limit: 128m
     cpus: 0.25
     logging: *default-logging
-    image: caddy:2-alpine
-    restart: unless-stopped
     environment:
       APP_DOMAIN: ${APP_DOMAIN:?Set APP_DOMAIN in .env}
     ports:
@@ -23,14 +23,8 @@ services:
       - caddy_config:/config
     depends_on:
       frontend:
-    mem_limit: 768m
-    cpus: 1.0
-    logging: *default-logging
         condition: service_healthy
       backend:
-    mem_limit: 768m
-    cpus: 1.0
-    logging: *default-logging
         condition: service_healthy
     networks:
       - edge
@@ -43,6 +37,9 @@ services:
       args:
         BACKEND_ORIGIN: ${BACKEND_ORIGIN:-http://backend:5000}
     restart: unless-stopped
+    mem_limit: 768m
+    cpus: 1.0
+    logging: *default-logging
     environment:
       NODE_ENV: production
       PORT: 3000
@@ -69,6 +66,9 @@ services:
       context: ./server
       dockerfile: Dockerfile
     restart: unless-stopped
+    mem_limit: 768m
+    cpus: 1.0
+    logging: *default-logging
     env_file:
       - .env
     environment:
@@ -80,14 +80,8 @@ services:
       - "5000"
     depends_on:
       database:
-    mem_limit: 1g
-    cpus: 1.0
-    logging: *default-logging
         condition: service_healthy
       redis:
-    mem_limit: 256m
-    cpus: 0.5
-    logging: *default-logging
         condition: service_healthy
     healthcheck:
       test: ["CMD", "curl", "--fail", "http://127.0.0.1:5000/health/ready"]
@@ -103,6 +97,9 @@ services:
   database:
     image: postgres:16-alpine
     restart: unless-stopped
+    mem_limit: 1g
+    cpus: 1.0
+    logging: *default-logging
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-starswap}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
@@ -120,6 +117,9 @@ services:
   redis:
     image: redis:7-alpine
     restart: unless-stopped
+    mem_limit: 256m
+    cpus: 0.5
+    logging: *default-logging
     command: ["redis-server", "--appendonly", "yes", "--appendfsync", "everysec"]
     volumes:
       - redis_data:/data
