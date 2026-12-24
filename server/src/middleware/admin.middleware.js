@@ -1,23 +1,22 @@
+import prisma from '../config/prisma.js';
+
 const adminMiddleware = async (req, res, next) => {
   try {
-    const { PrismaClient } = await import('@prisma/client');
-    const prisma = new PrismaClient();
-
     const user = await prisma.user.findUnique({
       where: { id: req.session.userId },
-      select: { role: true }
+      select: { role: true, isBlocked: true }
     });
 
-    if (!user || user.role !== 'ADMIN') {
+    if (!user || user.isBlocked || user.role !== 'ADMIN') {
       return res.status(403).json({
         success: false,
-        message: 'Forbidden: Admin access required'
+        error: { code: 'FORBIDDEN', message: 'Admin access required.' }
       });
     }
 
-    next();
-  } catch (err) {
-    next(err);
+    return next();
+  } catch (error) {
+    return next(error);
   }
 };
 
