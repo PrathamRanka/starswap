@@ -60,5 +60,8 @@ jobs:
             exit 1
           }
           test -n "$GHCR_READ_TOKEN" || { echo "GHCR_READ_TOKEN secret is required"; exit 1; }
-          printf '%s' "$GHCR_READ_TOKEN" | ssh "$DEPLOY_USER@$DEPLOY_HOST" "docker login ghcr.io -u '$GHCR_USER' --password-stdin"
-          ssh "$DEPLOY_USER@$DEPLOY_HOST" "cd '$DEPLOY_PATH' && GHCR_OWNER='$GHCR_OWNER' IMAGE_TAG='$IMAGE_TAG' docker compose pull frontend backend && GHCR_OWNER='$GHCR_OWNER' IMAGE_TAG='$IMAGE_TAG' docker compose up -d --no-build --remove-orphans --wait --wait-timeout 120 && docker compose ps && docker compose exec -T backend node -e \"fetch('http://127.0.0.1:5000/health/ready').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))\" && docker logout ghcr.io"
+          printf -v login_command 'docker login ghcr.io -u %q --password-stdin' "$GHCR_USER"
+          printf '%s' "$GHCR_READ_TOKEN" | ssh "$DEPLOY_USER@$DEPLOY_HOST" "$login_command"
+          health_check="fetch('http://127.0.0.1:5000/health/ready').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+          printf -v remote_command 'cd %q && GHCR_OWNER=%q IMAGE_TAG=%q docker compose pull frontend backend && GHCR_OWNER=%q IMAGE_TAG=%q docker compose up -d --no-build --remove-orphans --wait --wait-timeout 120 && docker compose ps && docker compose exec -T backend node -e %q && docker logout ghcr.io' "$DEPLOY_PATH" "$GHCR_OWNER" "$IMAGE_TAG" "$GHCR_OWNER" "$IMAGE_TAG" "$health_check"
+          ssh "$DEPLOY_USER@$DEPLOY_HOST" "$remote_command"
