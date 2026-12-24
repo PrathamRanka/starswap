@@ -19,7 +19,7 @@ const nextConfig: NextConfig = {
     return [
       {
         source: '/api/:path*',
-        destination: `${backendOrigin.replace(/\\/$/, '')}/api/v1/:path*`,
+        destination: `${backendOrigin.replace(/\/$/, '')}/api/v1/:path*`,
       },
     ];
   },
