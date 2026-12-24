@@ -2,8 +2,10 @@ import { randomUUID } from 'node:crypto';
 
 const counters = new Map();
 const durations = new Map();
-
-const label = (value) => String(value).replace(/[^a-zA-Z0-9_]/g, '_');
+const escapeLabel = (value) => String(value)
+  .replace(/\\/g, '\\\\')
+  .replace(/\n/g, '\\n')
+  .replace(/"/g, '\\"');
 
 export function requestContext(req, res, next) {
   const supplied = req.get('x-request-id');
@@ -17,7 +19,7 @@ export function requestContext(req, res, next) {
     const route = req.route?.path
       ? `${req.baseUrl || ''}${req.route.path}`
       : req.path.startsWith('/health/') ? req.path : 'unmatched';
-    const key = `${label(req.method)},${label(route)},${res.statusCode}`;
+    const key = JSON.stringify([req.method, route, res.statusCode]);
     counters.set(key, (counters.get(key) || 0) + 1);
     const elapsedMs = Number(process.hrtime.bigint() - startedAt) / 1e6;
     const duration = durations.get(key) || { count: 0, sum: 0 };
@@ -31,21 +33,18 @@ export function requestContext(req, res, next) {
 export function renderPrometheusMetrics() {
   const lines = [
     '# HELP starswap_http_requests_total Total HTTP responses.',
-    '# TYPE starswap_http_requests_total counter'
+    '# TYPE starswap_http_requests_total counter',
+    '# HELP starswap_http_request_duration_ms HTTP request duration summary in milliseconds.',
+    '# TYPE starswap_http_request_duration_ms summary'
   ];
   for (const [key, value] of counters) {
-    const [method, route, status] = key.split(',');
-    lines.push(`starswap_http_requests_total{method="${method}",route="${route}",status="${status}"} ${value}`);
+    const [method, route, status] = JSON.parse(key);
+    const labels = `method="${escapeLabel(method)}",route="${escapeLabel(route)}",status="${escapeLabel(status)}"`;
+    lines.push(`starswap_http_requests_total{${labels}} ${value}`);
   }
-  lines.push(
-    '# HELP starswap_http_request_duration_ms_sum Sum of HTTP request durations in milliseconds.',
-    '# TYPE starswap_http_request_duration_ms_sum counter',
-    '# HELP starswap_http_request_duration_ms_count Number of HTTP request durations.',
-    '# TYPE starswap_http_request_duration_ms_count counter'
-  );
   for (const [key, value] of durations) {
-    const [method, route, status] = key.split(',');
-    const labels = `method="${method}",route="${route}",status="${status}"`;
+    const [method, route, status] = JSON.parse(key);
+    const labels = `method="${escapeLabel(method)}",route="${escapeLabel(route)}",status="${escapeLabel(status)}"`;
     lines.push(`starswap_http_request_duration_ms_sum{${labels}} ${value.sum.toFixed(3)}`);
     lines.push(`starswap_http_request_duration_ms_count{${labels}} ${value.count}`);
   }
