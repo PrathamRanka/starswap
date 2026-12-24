@@ -198,13 +198,8 @@ const swipeService = {
             await prisma.swipeAction.delete({
               where: { id: swipe.id }
             });
-            // Decrement the repo score slightly to reflect the un-star
-            await prisma.repo.update({
-              where: { id: swipe.repoId },
-              data: {
-                githubStars: { decrement: 1 }
-              }
-            });
+            // The repository's public star count is sourced from GitHub sync.
+            // Do not decrement it here or a later sync would double-correct it.
           }
         } catch (apiErr) {
           console.error(`[Reverse Sync] Failed API ping for ${swipe.repo.fullName}`, apiErr.message);
