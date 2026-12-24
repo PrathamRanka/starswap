@@ -29,8 +29,20 @@ test('request context preserves a safe request id and emits metrics on finish', 
 });
 
 test('request context replaces malformed request ids', () => {
-  const req = { method: 'GET', path: '/', headers: { 'x-request-id': 'bad id' }, get(name) { return this.headers[name.toLowerCase()]; } };
-  const res = { setHeader() {}, on() {} };
+  resetMetricsForTests();
+  const req = {
+    method: 'GET',
+    path: '/',
+    headers: { 'x-request-id': 'bad id' },
+    get(name) { return this.headers[name.toLowerCase()]; }
+  };
+  const res = new EventEmitter();
+  res.setHeader = () => {};
+  res.statusCode = 200;
+
   requestContext(req, res, () => {});
   assert.notEqual(req.requestId, 'bad id');
+  assert.match(req.requestId, /^[0-9a-f-]{36}$/);
+
+  res.emit('finish');
 });
