@@ -1,32 +1,39 @@
 # StarSwap documentation
 
-This directory contains maintained product, engineering, deployment, and operations documentation. The root README is the project entry point.
+This directory contains maintained product, engineering, deployment, operations, and AI-agent documentation. The root README is the project entry point.
 
-| Topic | Document |
+## Start here
+
+| Need | Document |
 | --- | --- |
-| Local setup | [Development](development.md) |
-| System topology | [Production architecture](architecture/production-topology.md) |
-| Runtime roles, design patterns and scaling | [Runtime architecture and scaling](architecture/runtime-and-scaling.md) |
-| VM deployment | [AWS / Oracle Cloud guide](deployment/aws-ec2-oracle-cloud.md) |
-| Runtime configuration | [Configuration reference](deployment/configuration.md) |
-| Backups, restore and alert response | [Operations runbook](operations/runbook.md) |
-| Security and releases | [Reliability and release engineering](operations/reliability-security-release.md) |
-| Monitoring, metrics and starter SLOs | [Monitoring guide](../ops/monitoring/README.md) |
-| Staging load checks | [Performance checks](../ops/performance/README.md) |
-| Engineering lifecycle | [SDLC](process/sdlc.md) |
-| Architecture decisions | [ADR process](process/architecture-decisions.md) |
+| Understand product goals and requirements | [Product requirements document](product/PRD.md) |
+| Find code and module ownership | [Codebase map](architecture/codebase-map.md) |
+| Work as a coding agent | [Agent system prompt](ai/agent-system-prompt.md) and repository [AGENTS.md](../AGENTS.md) |
+| Set up local development | [Development](development.md) |
+| Understand deployed components | [Production architecture](architecture/production-topology.md) |
+| Understand runtime roles, patterns and scaling | [Runtime architecture and scaling](architecture/runtime-and-scaling.md) |
+| Configure deployment | [Configuration reference](deployment/configuration.md) |
+| Deploy to a VM | [AWS / Oracle Cloud guide](deployment/aws-ec2-oracle-cloud.md) |
+| Operate, back up and restore | [Operations runbook](operations/runbook.md) |
+| Understand security and releases | [Reliability and release engineering](operations/reliability-security-release.md) |
+| Configure monitoring | [Monitoring guide](../ops/monitoring/README.md) |
+| Run staging load checks | [Performance checks](../ops/performance/README.md) |
+| Follow engineering lifecycle | [SDLC](process/sdlc.md) |
+| Record architecture decisions | [ADR process](process/architecture-decisions.md) |
 
 ## Architecture documentation map
 
-- **Production topology** explains the deployed components, network boundaries, API/worker split, and operational scaling boundary.
+- **Codebase map** describes the current frontend, backend, feature modules, data ownership, and where new code belongs.
+- **Production topology** explains deployed components, network boundaries, the API/worker split, and the operational scaling boundary.
 - **Runtime architecture and scaling** explains the modular-monolith structure, repository/strategy/adapter patterns, Redis leases, transactional outbox, retries, circuit breaker, bulkhead, observability, and performance-testing approach.
 - **Monitoring** documents Prometheus scrape setup, metric families, alert examples, and proposed SLO thresholds.
 - **Performance checks** describes safe staging benchmarks and the evidence to record. The current smoke test is not a production capacity benchmark.
 
 ## Maintenance rules
 
-- Code, schema, migrations, and CI workflows are the source of truth.
+- Code, schema, migrations, and CI workflows are the source of truth for shipped behavior.
 - Keep one maintained reference per subject. Link instead of duplicating.
 - Mark planned behavior as planned and distinguish targets from measured results.
 - Update docs in the same PR as code, API, configuration, security, or operational changes.
+- Keep agent instructions aligned with actual architecture and scripts.
 - Remove obsolete instructions rather than leaving conflicting copies.
