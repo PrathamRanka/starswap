@@ -5,12 +5,27 @@
 ```bash
 docker compose ps
 docker compose logs --tail=200 backend
+docker compose logs --tail=200 worker
 docker compose logs --tail=200 caddy
 curl -fsS https://YOUR_HOST/health/live
 curl -fsS https://YOUR_HOST/health/ready
 ```
 
 The readiness endpoint returns HTTP 503 if PostgreSQL or Redis is unavailable.
+
+## Metrics and alert response
+
+Follow [Monitoring and starter SLOs](../../ops/monitoring/README.md) to configure Prometheus. The API metrics endpoint requires the bearer token configured by METRICS_TOKEN. The worker metrics endpoint on port 5001 is unauthenticated and must stay on the private app network.
+
+When an alert fires:
+
+1. Check `docker compose ps` and recent backend/worker logs.
+2. For elevated API 5xx or latency, compare the affected route, response status, per-instance memory, and database/Redis readiness.
+3. For outbox backlog, inspect pending/processing/failed counts and worker logs. Check GitHub API errors, retry-after responses, and lease/worker health.
+4. For dead-letter events, inspect `OutboxEvent.lastError` and the event payload. Resolve the cause before replaying failed events.
+5. Record the deployed commit SHA and time window before changing worker concurrency or container limits.
+
+Do not use a dashboard alert threshold as proof of an achieved SLO. The thresholds in the example rules are initial operational guardrails and should be tuned from observed traffic.
 
 ## PostgreSQL backup
 
@@ -85,12 +100,6 @@ Do not use `docker compose down -v` in production. The `-v` flag removes named v
 - Monitor free disk space, memory, container restarts, TLS renewal, and health endpoints.
 - Rotate GitHub OAuth credentials and `SESSION_SECRET` if exposed. Rotating the session secret invalidates existing sessions.
 - Configure host-level Docker log rotation and OS security updates.
-
-
-## Metrics and diagnostics
-
-Set `METRICS_TOKEN` to enable the protected Prometheus endpoint at `/metrics`. Include the bearer token in monitoring scrapes and keep the endpoint off public dashboards. Use `X-Request-Id` from an error response to correlate it with structured application logs. See [reliability and release engineering](./reliability-security-release.md) for metrics, security controls, automated tests, and release workflows.
-
 
 ## Container resource and log limits
 
