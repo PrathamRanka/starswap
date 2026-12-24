@@ -18,7 +18,6 @@ const leaderboardService = {
 
       // A missing or stale Redis projection must not make the leaderboard unavailable.
       if (ordered.length === userIds.length && ordered.length > 0) return ordered;
-      if (ordered.length === userIds.length && userIds.length > 0) return ordered;
     } catch (error) {
       console.warn('Leaderboard Redis read failed; falling back to PostgreSQL:', error.message);
     }
