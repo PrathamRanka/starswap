@@ -1,0 +1,73 @@
+name: Deploy VM
+
+on:
+  workflow_run:
+    workflows: ["Publish Container Images"]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: Published GHCR image tag to deploy
+        required: true
+        default: latest
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  deploy:
+    if: >-
+      (github.event_name == 'workflow_dispatch') ||
+      (github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve deployment tag
+        id: tag
+        shell: bash
+        run: |
+          if [[ "\${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            echo "value=\${{ inputs.image_tag }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "value=\${{ github.event.workflow_run.head_branch }}" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Configure SSH
+        env:
+          DEPLOY_SSH_KEY: \${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: \${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          test -n "$DEPLOY_SSH_KEY" || { echo "DEPLOY_SSH_KEY secret is required"; exit 1; }
+          test -n "$DEPLOY_KNOWN_HOSTS" || { echo "DEPLOY_KNOWN_HOSTS secret is required"; exit 1; }
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
+      - name: Deploy on VM
+        env:
+          DEPLOY_HOST: \${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: \${{ secrets.DEPLOY_USER }}
+          DEPLOY_PATH: \${{ secrets.DEPLOY_PATH }}
+          GHCR_READ_TOKEN: \${{ secrets.GHCR_READ_TOKEN }}
+          GHCR_USER: \${{ github.actor }}
+          IMAGE_TAG: \${{ steps.tag.outputs.value }}
+          GHCR_OWNER: \${{ github.repository_owner }}
+        run: |
+          test -n "$DEPLOY_HOST" && test -n "$DEPLOY_USER" && test -n "$DEPLOY_PATH" || {
+            echo "DEPLOY_HOST, DEPLOY_USER and DEPLOY_PATH secrets are required"
+            exit 1
+          }
+          test -n "$GHCR_READ_TOKEN" || { echo "GHCR_READ_TOKEN secret is required"; exit 1; }
+          ssh "$DEPLOY_USER@$DEPLOY_HOST" \
+            "GHCR_OWNER='$GHCR_OWNER' IMAGE_TAG='$IMAGE_TAG' GHCR_USER='$GHCR_USER' GHCR_READ_TOKEN='$GHCR_READ_TOKEN' DEPLOY_PATH='$DEPLOY_PATH' bash -s" <<'REMOTE'
+          set -Eeuo pipefail
+          cd "$DEPLOY_PATH"
+          printf '%s' "$GHCR_READ_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
+          export GHCR_OWNER IMAGE_TAG
+          docker compose pull frontend backend
+          docker compose up -d --no-build --remove-orphans
+          docker compose ps
+          docker compose exec -T backend node -e "fetch('http://127.0.0.1:5000/health/ready').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+          docker logout ghcr.io
+          unset GHCR_READ_TOKEN
+          REMOTE
