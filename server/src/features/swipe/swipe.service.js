@@ -162,7 +162,7 @@ const swipeService = {
     try {
       const user = await prisma.user.findUnique({
         where: { id: userId },
-        include: { accounts: true }
+        include: { accounts: { where: { provider: 'github' } } }
       });
       
       const token = user?.accounts?.[0]?.accessToken;
