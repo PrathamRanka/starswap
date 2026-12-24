@@ -6,9 +6,10 @@ export function createOriginGuard(allowedOrigins) {
     if (SAFE_METHODS.has(req.method)) return next();
 
     const origin = req.get('origin');
+    const fetchSite = req.get('sec-fetch-site');
     // Non-browser clients may omit Origin. Browser requests include it for
     // cross-origin state-changing fetches, which must match our exact allowlist.
-    if (origin && !allowlist.has(origin)) {
+    if (fetchSite === 'cross-site' || (origin && !allowlist.has(origin))) {
       return res.status(403).json({
         success: false,
         error: { code: 'ORIGIN_NOT_ALLOWED', message: 'Request origin is not allowed.' }
