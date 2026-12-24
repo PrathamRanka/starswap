@@ -39,7 +39,7 @@ const allowedOrigins = new Set(
 app.use(cors({
   origin(origin, callback) {
     if (!origin || allowedOrigins.has(origin)) return callback(null, true);
-    return callback(new Error('Not allowed by CORS'));
+    return callback(Object.assign(new Error('Request origin is not allowed.'), { statusCode: 403, code: 'CORS_ORIGIN_DENIED' }));
   },
   credentials: true
 }));
@@ -85,6 +85,12 @@ app.use('/api/v1/leaderboard', leaderboardRoutes);
 app.use('/api/v1/repository', repoRoutes);
 app.use('/api/v1/user', userRoutes);
 app.use('/api/v1/admin', adminRoutes);
+app.use((req, res) => {
+  res.status(404).json({
+    success: false,
+    error: { code: 'NOT_FOUND', message: 'Route not found.', requestId: req.requestId }
+  });
+});
 app.use(errorMiddleware);
 
 export default app;
