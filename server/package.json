@@ -9,6 +9,7 @@
     "start": "prisma migrate deploy && node src/server.js",
     "start:worker": "node src/worker.js",
     "dev:worker": "nodemon src/worker.js",
+    "outbox:replay": "node scripts/replay-outbox.js",
     "test:watch": "node --test --watch test"
   },
   "keywords": [],

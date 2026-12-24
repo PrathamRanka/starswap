@@ -1,34 +1,33 @@
 import logger from './logger.js';
+import { createBulkhead, createCircuitBreaker } from './circuitBreaker.js';
 
-const githubClient = {
-  async get(endpoint) {
-    const url = `https://api.github.com${endpoint}`;
-    const headers = {
-      Accept: 'application/vnd.github+json',
-      'User-Agent': 'Starswap-Backend'
-    };
+const bulkhead = createBulkhead({ maxConcurrent: 5, maxQueue: 20 });
+const breaker = createCircuitBreaker({
+  failureThreshold: 5,
+  resetTimeoutMs: 30_000,
+  shouldTrip: (error) => !error.response || error.response.status === 429 || error.response.status >= 500
+});
 
-    // If a Personal Access Token is provided, we can bypass the strict 60 req/hr public limit.
-    if (process.env.GITHUB_TOKEN) {
-      headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
-    } else {
-      logger.warn('No GITHUB_TOKEN provided. GitHub API is limited to 60 requests/hour!');
-    }
+async function request(endpoint) {
+  const url = new URL(endpoint, 'https://api.github.com');
+  const headers = { Accept: 'application/vnd.github+json', 'User-Agent': 'Starswap-Backend' };
+  if (process.env.GITHUB_TOKEN) headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
+  const response = await fetch(url, { headers, signal: AbortSignal.timeout(10_000) });
+  if (!response.ok) {
+    const error = new Error(`GitHub API Error: ${response.statusText}`);
+    error.response = { status: response.status };
+    error.retryAfterSeconds = Number(response.headers.get('retry-after')) || null;
+    throw error;
+  }
+  return { data: await response.json() };
+}
 
-    const response = await fetch(url, { headers });
-    
-    if (!response.ok) {
-      const error = new Error(`GitHub API Error: ${response.statusText}`);
-      // Mimic axios error structure for downstream compatibility
-      error.response = { status: response.status };
-      throw error;
-    }
-
-    const data = await response.json();
-    
-    
-    return { data };
+export default {
+  get(endpoint) {
+    if (!process.env.GITHUB_TOKEN) logger.warn('No GITHUB_TOKEN provided. GitHub API uses the unauthenticated rate limit.');
+    return bulkhead.run(() => breaker.execute(() => request(endpoint)));
+  },
+  diagnostics() {
+    return { circuitState: breaker.state, activeRequests: bulkhead.active, queuedRequests: bulkhead.queued };
   }
 };
-
-export default githubClient;

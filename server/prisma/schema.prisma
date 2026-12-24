@@ -129,6 +129,8 @@ model OutboxEvent {
   attempts   Int      @default(0)
   nextRunAt  DateTime @default(now())
   lastError  String?
+  lockedBy   String?
+  leaseUntil DateTime?
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 
