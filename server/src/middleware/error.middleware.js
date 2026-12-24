@@ -1,7 +1,8 @@
 import logger from '../utils/logger.js';
 
 const errorMiddleware = (err, req, res, _next) => {
-  const statusCode = Number(err.statusCode || err.status || (err.code === 'P2002' ? 409 : 500));
+  const isValidationError = err.name === 'ZodError';
+  const statusCode = Number(err.statusCode || err.status || (isValidationError ? 400 : err.code === 'P2002' ? 409 : 500));
   const safeStatus = statusCode >= 400 && statusCode < 600 ? statusCode : 500;
   const isServerError = safeStatus >= 500;
   let code = err.code || 'INTERNAL_ERROR';
