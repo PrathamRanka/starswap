@@ -9,11 +9,9 @@ let running = false;
 async function processEvent(event) {
   const payload = event.payload || {};
   if (event.type !== 'GITHUB_STAR' || !payload.userId || !payload.repoFullName) {
-    await prisma.outboxEvent.update({
-      where: { id: event.id },
-      data: { status: 'FAILED', lastError: 'Unsupported or invalid event payload.' }
-    });
-    return;
+    const invalid = new Error('Unsupported or invalid event payload.');
+    invalid.permanent = true;
+    throw invalid;
   }
 
   const account = await prisma.account.findFirst({
