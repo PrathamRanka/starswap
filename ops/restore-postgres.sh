@@ -16,5 +16,5 @@ read -r -p "Type RESTORE to continue: " confirmation
 gzip -dc "$archive" | docker compose exec -T database sh -ec \
   'pg_restore --clean --if-exists --no-owner --no-privileges -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
 docker compose restart backend
-curl --fail --retry 10 --retry-delay 3 http://localhost/health/ready
+docker compose exec -T backend node -e "fetch('http://127.0.0.1:5000/health/ready').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
 echo "Restore completed. Verify sign-in, repository feed, and leaderboard flows."
