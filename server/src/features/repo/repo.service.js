@@ -79,14 +79,11 @@ const repoService = {
 
     try {
       const newRepo = await repoRepository.createRepo(repoInput);
-      // Flush global feed caches so this new repo appears immediately
+      // Bump the cache generation instead of running Redis KEYS on a hot path.
       try {
-        const keys = await redis.keys('feed:cache:*');
-        if (keys.length > 0) {
-          await redis.del(keys);
-        }
-      } catch (e) {
-        console.error('Failed to clear feed cache:', e);
+        await redis.incr('feed:version');
+      } catch (error) {
+        console.warn('Failed to bump feed cache generation:', error.message);
       }
       
       return newRepo;
@@ -119,14 +116,11 @@ const repoService = {
       console.error('Failed to purge historical swipes during pitch update:', e);
     }
 
-    // Flush feed caches so the new pitch propagates
+    // Bump the cache generation instead of scanning all feed keys.
     try {
-      const keys = await redis.keys('feed:cache:*');
-      if (keys.length > 0) {
-        await redis.del(keys);
-      }
-    } catch (e) {
-      console.error('Failed to clear feed cache:', e);
+      await redis.incr('feed:version');
+    } catch (error) {
+      console.warn('Failed to bump feed cache generation:', error.message);
     }
 
     return updatedRepo;
@@ -168,7 +162,13 @@ const repoService = {
 
   async generateFeed(userId, cursorId, limit = 10, filters = {}) {
     const filterKey = Buffer.from(JSON.stringify({ ...filters, limit })).toString('base64url');
-    const cacheKey = `feed:cache:${userId}:${cursorId || 'start'}:${filterKey}`;
+    let cacheVersion = '0';
+    try {
+      cacheVersion = await redis.get('feed:version') || '0';
+    } catch (error) {
+      console.warn('Feed cache generation unavailable:', error.message);
+    }
+    const cacheKey = `feed:cache:${cacheVersion}:${userId}:${cursorId || 'start'}:${filterKey}`;
     
     let repos = null;
     let cachedFeed = null;
