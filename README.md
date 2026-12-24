@@ -1,6 +1,6 @@
 # StarSwap
 
-StarSwap is a social discovery platform for open-source developers. Discover GitHub repositories through a swipe-based feed, share project pitches, and compete on a community leaderboard.
+StarSwap is a social discovery platform for open-source developers. Discover public GitHub repositories through a swipe-based feed, share project pitches, and participate in a community leaderboard.
 
 ![StarSwap Hero Interface](./client/public/hero-preview.png)
 
@@ -17,11 +17,14 @@ StarSwap is a social discovery platform for open-source developers. Discover Git
 - GitHub OAuth authentication and session-backed profiles
 - Repository discovery with STAR / SKIP actions
 - Repository pitches and profile repository management
+- Trending, popular, recent, and personalized feed ranking modes
+- Language and minimum-star feed filters
 - Community leaderboard and activity streaks
-- Redis-backed sessions, rate limiting, and leaderboard data
+- Redis-backed sessions, rate limiting, cache generations, and leaderboard projection
 - Transactional outbox for asynchronous GitHub star synchronization
 - Idempotent swipe actions and request-level observability
-- Language, minimum-star, and ranking filters
+
+The personalized ranking mode is currently exposed by the feed API and typed client service. It uses existing swipe history and repository metadata, not a trained ML model. A visible UI selector should be checked separately before describing personalized mode as a user-facing control.
 
 ## Architecture
 
@@ -94,13 +97,27 @@ The current trace implementation propagates request/trace context into structure
 
 ## Tests and CI
 
-Backend tests: `cd server && npm test`. Frontend browser tests: `cd client && npm run test:e2e`. CI validates Prisma, backend tests, frontend lint/build, Playwright, Compose/Caddy configuration, and production image builds. Version tags publish images to GHCR. Optional VM deployment requires repository secrets.
+- Backend: `cd server && npm ci && npm test`
+- Prisma: `cd server && npx prisma validate && npx prisma generate`
+- Frontend lint/build: `cd client && npm ci && npm run lint && npm run build`
+- Browser smoke tests: `cd client && npm run test:e2e`
+- Compose: `docker compose config --quiet`
+
+CI validates Prisma, backend tests, frontend lint/build, Playwright, Compose/Caddy configuration, and production image builds. Version tags publish images to GHCR. Optional VM deployment requires repository secrets.
 
 The manual k6 workflow is intended for staging. No production throughput or latency claims are made until a representative benchmark has been run against a deployed environment.
 
 ## Documentation and contribution
 
-Start at the [documentation index](docs/README.md). Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request. Security issues should follow [SECURITY.md](SECURITY.md).
+Start with the [documentation index](docs/README.md).
+
+- Product scope and requirements: [PRD](docs/product/PRD.md)
+- Code ownership and directory map: [Codebase map](docs/architecture/codebase-map.md)
+- AI coding-agent instructions: [AGENTS.md](AGENTS.md) and [agent system prompt](docs/ai/agent-system-prompt.md)
+- Local development: [Development guide](docs/development.md)
+- Contribution workflow: [CONTRIBUTING.md](CONTRIBUTING.md)
+
+Security issues should follow [SECURITY.md](SECURITY.md).
 
 ## License
 
