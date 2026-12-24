@@ -104,10 +104,12 @@ model SwipeAction {
   trustScore  Float     @default(1.0)
   ipAddress   String?
   userAgent   String?
+  idempotencyKey String?
   repo        Repo      @relation(fields: [repoId], references: [id], onDelete: Cascade)
   user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, repoId])
+  @@unique([userId, idempotencyKey])
   @@index([repoId])
   @@index([userId])
 }
@@ -131,6 +133,7 @@ model OutboxEvent {
   lastError  String?
   lockedBy   String?
   leaseUntil DateTime?
+  dedupeKey  String?  @unique
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 

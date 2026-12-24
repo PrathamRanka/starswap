@@ -164,12 +164,18 @@ const repoService = {
   async generateFeed(userId, cursorId, limit = 10, filters = {}) {
     const filterKey = Buffer.from(JSON.stringify({ ...filters, limit })).toString('base64url');
     let cacheVersion = '0';
+    let userCacheVersion = '0';
     try {
       cacheVersion = await redis.get('feed:version') || '0';
     } catch (error) {
-      console.warn('Feed cache generation unavailable:', error.message);
+      console.warn('Global feed cache generation unavailable:', error.message);
     }
-    const cacheKey = `feed:cache:${cacheVersion}:${userId}:${cursorId || 'start'}:${filterKey}`;
+    try {
+      userCacheVersion = await redis.get(`feed:user:${userId}:version`) || '0';
+    } catch (error) {
+      console.warn('User feed cache generation unavailable:', error.message);
+    }
+    const cacheKey = `feed:cache:${cacheVersion}:${userCacheVersion}:${userId}:${cursorId || 'start'}:${filterKey}`;
     
     let repos = null;
     let cachedFeed = null;
