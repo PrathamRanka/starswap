@@ -38,12 +38,28 @@ export default function SwipePage() {
   };
 
   useEffect(() => {
-    if (user) {
-      fetchFeed();
-    } else if (!authLoading) {
-      setLoading(false);
-    }
-  }, [user, authLoading]);
+    if (!user) return;
+
+    let cancelled = false;
+    const loadFeed = async () => {
+      try {
+        const result = await repositoryApi.getFeed(undefined, 10);
+        if (!cancelled && result.success) {
+          setFeed(result.data);
+          setCursor(result.meta?.nextCursor || null);
+        }
+      } catch (err) {
+        console.error("Failed to fetch feed", err);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+
+    void loadFeed();
+    return () => {
+      cancelled = true;
+    };
+  }, [user]);
 
   const handleSwipeLeft = (repo: FeedItem) => {
     swipeApi.submitSwipe(repo.id, 'SKIP');
@@ -54,7 +70,7 @@ export default function SwipePage() {
     showToast(`Starred ${repo.name} on GitHub!`);
   };
 
-  if (loading) {
+  if (authLoading || (user && loading)) {
     return (
       <div className="min-h-screen w-full bg-black flex items-center justify-center">
         <div className="w-8 h-8 border-t-2 border-white/50 rounded-full animate-spin"></div>
@@ -87,7 +103,8 @@ export default function SwipePage() {
            </h1>
            
            {feed.length > 0 ? (
-             <Carousel_002 
+             <Carousel_002
+               key={feed.map((item) => item.id).join(":")}
                feed={feed} 
                onSwipeLeft={handleSwipeLeft} 
                onSwipeRight={handleSwipeRight} 
