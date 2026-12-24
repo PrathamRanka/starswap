@@ -12,6 +12,7 @@ export default function SwipePage() {
   const { user, isLoading: authLoading } = useAuth();
   const [feed, setFeed] = useState<FeedItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [cursor, setCursor] = useState<string | null>(null);
   const [language, setLanguage] = useState("");
   const [minStars, setMinStars] = useState("0");
@@ -27,6 +28,8 @@ export default function SwipePage() {
   };
 
   const fetchFeed = async (currentCursor: string | null = null) => {
+    if (loadingMore || !currentCursor) return;
+    setLoadingMore(true);
     try {
       const result = await repositoryApi.getFeed(currentCursor || undefined, 10, { language, minStars: Number(minStars), sort });
       if (result.success) {
@@ -36,7 +39,7 @@ export default function SwipePage() {
     } catch (err) {
       console.error("Failed to fetch feed", err);
     } finally {
-      if (!currentCursor) setLoading(false);
+      setLoadingMore(false);
     }
   };
 
@@ -58,19 +61,23 @@ export default function SwipePage() {
       }
     };
 
-    void loadFeed();
+    const timer = setTimeout(() => { void loadFeed(); }, 250);
     return () => {
+      clearTimeout(timer);
       cancelled = true;
     };
   }, [user, language, minStars, sort]);
 
-  const handleSwipeLeft = (repo: FeedItem) => {
-    swipeApi.submitSwipe(repo.id, 'SKIP');
+  const handleSwipeLeft = async (repo: FeedItem) => {
+    const result = await swipeApi.submitSwipe(repo.id, 'SKIP');
+    if (!result.success) showToast(result.error.message || 'Could not skip this repository.');
   };
 
-  const handleSwipeRight = (repo: FeedItem) => {
-    swipeApi.submitSwipe(repo.id, 'STAR');
-    showToast(`Starred ${repo.name} on GitHub!`);
+  const handleSwipeRight = async (repo: FeedItem) => {
+    const result = await swipeApi.submitSwipe(repo.id, 'STAR');
+    showToast(result.success
+      ? `Star queued for ${repo.name}. GitHub sync will finish shortly.`
+      : result.error.message || 'Could not star this repository.');
   };
 
   if (authLoading || (user && loading)) {
@@ -130,7 +137,7 @@ export default function SwipePage() {
                onSwipeLeft={handleSwipeLeft} 
                onSwipeRight={handleSwipeRight} 
                onReachEnd={() => {
-                  if (cursor) fetchFeed(cursor);
+                  if (cursor && !loadingMore) void fetchFeed(cursor);
                }}
              />
            ) : (
