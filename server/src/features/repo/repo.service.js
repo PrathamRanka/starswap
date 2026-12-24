@@ -167,11 +167,12 @@ const repoService = {
     }
   },
 
-  async generateFeed(userId, cursorId, limit = 10) {
+  async generateFeed(userId, cursorId, limit = 10, filters = {}) {
     // Fire-and-forget background worker to purge un-starred repos from the local database
     swipeService.syncStaleSwipes(userId).catch(e => console.error('[Background Sync Error]', e.message));
 
-    const cacheKey = `feed:cache:${userId}:${cursorId || 'start'}`;
+    const filterKey = Buffer.from(JSON.stringify({ ...filters, limit })).toString('base64url');
+    const cacheKey = `feed:cache:${userId}:${cursorId || 'start'}:${filterKey}`;
     
     let repos = null;
     let cachedFeed = null;
@@ -191,7 +192,7 @@ const repoService = {
     } 
     
     if (!repos) {
-      repos = await repoRepository.getFeed(userId, limit, null, cursorId);
+      repos = await repoRepository.getFeed(userId, limit, null, cursorId, filters);
       if (repos && repos.length > 0) {
         try {
           await redis.set(cacheKey, JSON.stringify(repos), { EX: 60 });
