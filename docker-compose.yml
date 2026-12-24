@@ -1,5 +1,14 @@
+x-default-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
 services:
   caddy:
+    mem_limit: 128m
+    cpus: 0.25
+    logging: *default-logging
     image: caddy:2-alpine
     restart: unless-stopped
     environment:
@@ -14,8 +23,14 @@ services:
       - caddy_config:/config
     depends_on:
       frontend:
+    mem_limit: 768m
+    cpus: 1.0
+    logging: *default-logging
         condition: service_healthy
       backend:
+    mem_limit: 768m
+    cpus: 1.0
+    logging: *default-logging
         condition: service_healthy
     networks:
       - edge
@@ -65,8 +80,14 @@ services:
       - "5000"
     depends_on:
       database:
+    mem_limit: 1g
+    cpus: 1.0
+    logging: *default-logging
         condition: service_healthy
       redis:
+    mem_limit: 256m
+    cpus: 0.5
+    logging: *default-logging
         condition: service_healthy
     healthcheck:
       test: ["CMD", "curl", "--fail", "http://127.0.0.1:5000/health/ready"]
