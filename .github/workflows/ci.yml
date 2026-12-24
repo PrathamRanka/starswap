@@ -23,6 +23,7 @@ jobs:
         run: |
           cp .env.example .env
           docker compose config --quiet
+          docker run --rm -e APP_DOMAIN=:80 -v "$PWD/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2-alpine caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
 
   backend:
     name: Backend validation and image
