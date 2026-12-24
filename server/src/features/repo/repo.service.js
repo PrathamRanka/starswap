@@ -149,6 +149,7 @@ const repoService = {
 
       if (latestStars !== repo.githubStars) {
         await repoRepository.updateRepoStars(repoId, latestStars);
+        await redis.incr('feed:version');
       }
 
       return {
