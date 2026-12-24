@@ -94,6 +94,31 @@ services:
       - app
       - data
 
+  worker:
+    image: ghcr.io/${GHCR_OWNER:-prathamranka}/starswap-backend:${IMAGE_TAG:-latest}
+    build:
+      context: ./server
+      dockerfile: Dockerfile
+    command: ["npm", "run", "start:worker"]
+    restart: unless-stopped
+    mem_limit: 512m
+    cpus: 0.75
+    logging: *default-logging
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://${POSTGRES_USER:-starswap}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@database:5432/${POSTGRES_DB:-starswap}?schema=public
+      REDIS_URL: redis://redis:6379
+    depends_on:
+      database:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - app
+      - data
+
   database:
     image: postgres:16-alpine
     restart: unless-stopped

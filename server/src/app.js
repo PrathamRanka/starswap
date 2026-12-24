@@ -6,7 +6,7 @@ import sessionConfig from './config/session.js';
 import errorMiddleware from './middleware/error.middleware.js';
 import { createOriginGuard } from './middleware/csrf.middleware.js';
 import { requestContext, renderPrometheusMetrics } from './middleware/requestContext.middleware.js';
-import rateLimit from 'express-rate-limit';
+import { createRateLimitMiddleware } from './middleware/rateLimit.core.js';
 import prisma from './config/prisma.js';
 import redisClient from './config/redis.js';
 
@@ -60,7 +60,7 @@ app.get('/health/ready', async (_req, res) => {
 const metricsToken = process.env.METRICS_TOKEN;
 app.get('/metrics', (req, res) => {
   if (!metricsToken) return res.sendStatus(404);
-  const supplied = req.get('authorization')?.replace(/^Bearer\s+/i, '') || '';
+  const supplied = req.get('authorization')?.replace(/^Bearer\\s+/i, '') || '';
   const expectedBuffer = Buffer.from(metricsToken);
   const suppliedBuffer = Buffer.from(supplied);
   if (expectedBuffer.length !== suppliedBuffer.length || !timingSafeEqual(expectedBuffer, suppliedBuffer)) {
@@ -69,12 +69,12 @@ app.get('/metrics', (req, res) => {
   res.type('text/plain; version=0.0.4; charset=utf-8').send(renderPrometheusMetrics());
 });
 
-app.use(rateLimit({
-  windowMs: 15 * 60 * 1000,
-  max: 600,
-  standardHeaders: true,
-  legacyHeaders: false,
-  message: { success: false, error: { code: 'RATE_LIMITED', message: 'Too many requests from this IP.' } }
+// Redis-backed fixed windows are shared by every API replica. The Lua script
+// increments and sets the TTL atomically, avoiding split INCR/EXPIRE races.
+app.use(createRateLimitMiddleware(redisClient, {
+  limit: 600,
+  windowSeconds: 15 * 60,
+  keyPrefix: 'rate:global'
 }));
 app.use(sessionConfig);
 app.use(createOriginGuard(allowedOrigins));

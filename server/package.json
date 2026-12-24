@@ -1,17 +1,19 @@
 {
   "name": "server",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "description": "StarSwap API and background workers",
+  "main": "src/server.js",
   "scripts": {
     "test": "node --test",
     "dev": "nodemon src/server.js",
     "start": "prisma migrate deploy && node src/server.js",
+    "start:worker": "node src/worker.js",
+    "dev:worker": "nodemon src/worker.js",
     "test:watch": "node --test --watch test"
   },
   "keywords": [],
   "author": "",
-  "license": "ISC",
+  "license": "UNLICENSED",
   "type": "module",
   "dependencies": {
     "@prisma/adapter-pg": "^7.4.1",
