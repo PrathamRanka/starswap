@@ -20,7 +20,9 @@ async function processEvent(event) {
   });
   const token = decrypt(account?.accessToken);
   if (!token) {
-    throw new Error('GitHub account token is unavailable. User must reconnect GitHub.');
+    const error = new Error('GitHub account token is unavailable. User must reconnect GitHub.');
+    error.permanent = true;
+    throw error;
   }
 
   const response = await fetch(
@@ -51,6 +53,9 @@ export async function processOutboxBatch() {
   if (running) return;
   running = true;
   try {
+    await prisma.outboxEvent.deleteMany({
+      where: { status: { in: ['COMPLETED', 'FAILED'] }, updatedAt: { lt: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000) } }
+    });
     const staleBefore = new Date(Date.now() - 2 * 60 * 1000);
     await prisma.outboxEvent.updateMany({
       where: { status: 'PROCESSING', updatedAt: { lt: staleBefore } },
