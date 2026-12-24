@@ -59,11 +59,11 @@ Edit `.env` and set:
 - `APP_DOMAIN`: the DNS hostname, without scheme or path
 - `FRONTEND_URL`: `https://your-hostname`
 - `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`: credentials from your GitHub OAuth application
-- `GITHUB_CALLBACK_URL`: `https://your-hostname/api/v1/auth/github/callback`
+- `GITHUB_CALLBACK_URL`: `https://your-hostname/api/auth/github/callback`
 - `SESSION_SECRET`: a unique random value, for example `openssl rand -base64 48`
 - `POSTGRES_PASSWORD`: a long random alphanumeric password
 
-The GitHub OAuth application callback URL must exactly match `GITHUB_CALLBACK_URL`. The callback is served on the same public origin as the frontend.
+The GitHub OAuth application callback URL must exactly match `GITHUB_CALLBACK_URL`. Caddy rewrites this public callback path to the backend's internal `/api/v1/auth/github/callback` route. The callback is served on the same public origin as the frontend.
 
 Do not commit `.env` or paste production secrets into issues, logs, or chat.
 
