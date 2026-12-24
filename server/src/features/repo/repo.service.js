@@ -4,6 +4,7 @@ import githubClient from '../../utils/githubClient.js';
 import redis from '../../config/redis.js';
 import prisma from '../../config/prisma.js';
 import { getOrLoadWithStampedeProtection } from '../../utils/cacheAside.js';
+import { rankRepositories, personalizedFeedLimits } from './personalizedRanking.js';
 
 class CustomError extends Error {
   constructor(message, statusCode) {
@@ -186,12 +187,25 @@ const repoService = {
       lockTtlMs: 5_000,
       waitMs: 150,
       pollMs: 25,
-      load: () => repoRepository.getFeed(userId, limit, null, cursorId, filters)
+      load: async () => {
+        if (filters.sort !== 'personalized') {
+          return repoRepository.getFeed(userId, limit, null, cursorId, filters);
+        }
+        const offset = cursorId ? Number(cursorId.slice(2)) : 0;
+        const [candidates, history] = await Promise.all([
+          repoRepository.getPersonalizedCandidates(userId, filters, personalizedFeedLimits.candidates),
+          repoRepository.getRecentSwipeHistory(userId, personalizedFeedLimits.history)
+        ]);
+        const ranked = rankRepositories(candidates, history);
+        return ranked.slice(offset, offset + limit);
+      }
     });
 
     // Preserve the repository query order so trending/popular/recent sort modes
     // remain meaningful across pages.
-    const nextCursor = repos.length === limit ? repos[repos.length - 1].id : null;
+    const nextCursor = filters.sort === 'personalized'
+      ? (repos.length === limit ? `p:${(cursorId ? Number(cursorId.slice(2)) : 0) + limit}` : null)
+      : (repos.length === limit ? repos[repos.length - 1].id : null);
 
     return {
       feed: repos,
