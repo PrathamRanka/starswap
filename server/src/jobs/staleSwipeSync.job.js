@@ -41,6 +41,7 @@ export default function startStaleSwipeSyncJob() {
       }
       logger.info('Completed stale swipe reconciliation batch', { usersProcessed: users.length });
     } catch (error) {
+      try { await redis.del(CURSOR_KEY); } catch {}
       logger.error('Stale swipe reconciliation job failed', { error: error.message });
     } finally {
       running = false;
