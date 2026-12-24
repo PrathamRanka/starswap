@@ -26,6 +26,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Normalize image owner
         id: owner
+        shell: bash
         run: echo "value=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_OUTPUT"
       - name: Resolve image tag
         id: tag
@@ -48,8 +49,9 @@ jobs:
         with:
           context: ./server
           push: true
-          tags: ghcr.io/${{ steps.owner.outputs.value }}/starswap-backend:${{ steps.tag.outputs.value }}
-ghcr.io/${{ steps.owner.outputs.value }}/starswap-backend:sha-${{ github.sha }}
+          tags: |
+            ghcr.io/${{ steps.owner.outputs.value }}/starswap-backend:${{ steps.tag.outputs.value }}
+            ghcr.io/${{ steps.owner.outputs.value }}/starswap-backend:sha-${{ github.sha }}
       - name: Build and push frontend
         uses: docker/build-push-action@v6
         with:
@@ -57,5 +59,6 @@ ghcr.io/${{ steps.owner.outputs.value }}/starswap-backend:sha-${{ github.sha }}
           push: true
           build-args: |
             BACKEND_ORIGIN=http://backend:5000
-          tags: ghcr.io/${{ steps.owner.outputs.value }}/starswap-frontend:${{ steps.tag.outputs.value }}
-ghcr.io/${{ steps.owner.outputs.value }}/starswap-frontend:sha-${{ github.sha }}
+          tags: |
+            ghcr.io/${{ steps.owner.outputs.value }}/starswap-frontend:${{ steps.tag.outputs.value }}
+            ghcr.io/${{ steps.owner.outputs.value }}/starswap-frontend:sha-${{ github.sha }}
