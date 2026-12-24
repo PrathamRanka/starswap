@@ -175,7 +175,7 @@ const swipeService = {
       const recentSwipes = await prisma.swipeAction.findMany({
         where: { userId, type: 'STAR' },
         take: 3,
-        orderBy: { id: 'desc' },
+        orderBy: { createdAt: 'desc' },
         include: { repo: true }
       });
 
@@ -189,17 +189,29 @@ const swipeService = {
               'Authorization': `Bearer ${rawToken}`,
               'Accept': 'application/vnd.github.v3+json',
               'User-Agent': 'StarSwap-App'
-            }
+            },
+            signal: AbortSignal.timeout(10000)
           });
 
           // GitHub returns 404 if the repo is NOT starred by the user
           if (res.status === 404) {
             console.log(`[Reverse Sync] Repo ${swipe.repo.fullName} was unstarred on GitHub. Deleting local swipe...`);
-            await prisma.swipeAction.delete({
-              where: { id: swipe.id }
+            await prisma.$transaction(async (tx) => {
+              const deleted = await tx.swipeAction.deleteMany({
+                where: { id: swipe.id, type: 'STAR' }
+              });
+              if (deleted.count !== 1) return;
+
+              await tx.user.updateMany({
+                where: { id: userId, starsGiven: { gt: 0 } },
+                data: { starsGiven: { decrement: 1 } }
+              });
+              await tx.user.updateMany({
+                where: { id: swipe.repo.ownerId, starsReceived: { gt: 0 } },
+                data: { starsReceived: { decrement: 1 } }
+              });
             });
-            // The repository's public star count is sourced from GitHub sync.
-            // Do not decrement it here or a later sync would double-correct it.
+            // githubStars remains sourced from the scheduled upstream GitHub sync.
           }
         } catch (apiErr) {
           console.error(`[Reverse Sync] Failed API ping for ${swipe.repo.fullName}`, apiErr.message);
