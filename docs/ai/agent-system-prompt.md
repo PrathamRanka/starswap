@@ -38,7 +38,7 @@ Do not split modules into microservices or introduce Kafka, another database, a 
 - `server/src/validations/`: Zod request schemas.
 - `server/src/utils/`: shared infrastructure helpers and pure utilities.
 - `server/prisma/`: schema and committed migrations.
-- `server/test/`: backend test suite; focused unit tests may also live next to their implementation.
+- `server/test/`: centralized Node test-runner unit and integration suite. Keep test files out of production source directories.
 - `.github/workflows/`: CI, image publishing, deployment, and manual performance workflows.
 - `ops/`: backup/restore scripts, monitoring examples, and staging performance checks.
 - `docs/`: maintained product, architecture, development, deployment, operations, and process documentation.
