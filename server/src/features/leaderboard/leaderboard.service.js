@@ -5,34 +5,36 @@ import leaderboardRepository from './leaderboard.repository.js'
 const leaderboardService = {
 
   async fetchTopUsers(limit) {
-    const results = await redis.zRangeWithScores(
-      'leaderboard',
-      0,
-      limit - 1,
-      { REV: true }
-    )
+    try {
+      const results = await redis.zRangeWithScores(
+        'leaderboard',
+        0,
+        limit - 1,
+        { REV: true }
+      );
+      const userIds = results.map((r) => r.value);
+      const users = await leaderboardRepository.findUsersByIds(prisma, userIds);
+      const ordered = userIds.map((id) => users.find((user) => user.id === id)).filter(Boolean);
 
-    const userIds = results.map(r => r.value)
+      // A missing or stale Redis projection must not make the leaderboard unavailable.
+      if (ordered.length === userIds.length && ordered.length > 0) return ordered;
+      if (ordered.length === userIds.length && userIds.length > 0) return ordered;
+    } catch (error) {
+      console.warn('Leaderboard Redis read failed; falling back to PostgreSQL:', error.message);
+    }
 
-    const users = await leaderboardRepository.findUsersByIds(
-      prisma,
-      userIds
-    )
-
-    // Maintain Redis order
-    const ordered = userIds.map(id =>
-      users.find(u => u.id === id)
-    )
-
-    return ordered
+    return leaderboardRepository.findTopUsers(prisma, limit);
   },
 
   async fetchUserRank(userId) {
-    const rank = await redis.zRevRank('leaderboard', userId)
+    try {
+      const rank = await redis.zRevRank('leaderboard', userId);
+      if (rank !== null) return { rank: rank + 1 };
+    } catch (error) {
+      console.warn('Leaderboard rank Redis read failed; falling back to PostgreSQL:', error.message);
+    }
 
-    if (rank === null) return { rank: null }
-
-    return { rank: rank + 1 }
+    return { rank: await leaderboardRepository.findUserRankFromDatabase(prisma, userId) };
   },
 
   async fetchTopRepos(limit = 10) {
