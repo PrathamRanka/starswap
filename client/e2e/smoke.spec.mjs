@@ -95,7 +95,7 @@ test('a STAR gesture posts one swipe and the leaderboard displays repository dat
   await expect.poll(() => swipePayload?.type).toBe('STAR');
   expect(swipePayload.repoId).toBe(repository.id);
 
-  await page.route('**/api/leaderboard/repos?limit=50', (route) => route.fulfill({
+  await page.route('**/api/leaderboard/repos**', (route) => route.fulfill({
     status: 200,
     contentType: 'application/json',
     body: JSON.stringify({
