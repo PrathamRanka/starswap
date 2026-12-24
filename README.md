@@ -35,11 +35,9 @@ flowchart TB
   Browser -->|HTTPS| Caddy
   Caddy -->|API and health| API[Express API]
   Caddy -->|Pages and assets| Web[Next.js]
-
   API --> PostgreSQL[(PostgreSQL)]
   API --> Redis[(Redis)]
   API <-->|OAuth and repository data| GitHub[GitHub API]
-
   API -->|Swipe transaction writes event| Outbox[(Transactional Outbox)]
   Worker[Background Worker] -->|SKIP LOCKED claims, retries| Outbox
   Worker -->|Scheduled jobs and GitHub delivery| GitHub
@@ -48,7 +46,7 @@ flowchart TB
 
 The outbox provides at-least-once delivery, not exactly-once processing. The worker uses database row ownership and expiring leases; scheduled jobs use Redis owner-token leases. GitHub calls are protected by bounded concurrency and a circuit breaker.
 
-For the full component topology, failure semantics, design patterns, and scaling constraints, see [Production architecture](docs/architecture/production-topology.md) and [Runtime architecture and scaling](docs/architecture/runtime-and-scaling.md).
+For component topology, failure semantics, and scaling constraints, see [Production architecture](docs/architecture/production-topology.md) and [Runtime architecture and scaling](docs/architecture/runtime-and-scaling.md).
 
 ## Run locally
 
@@ -70,13 +68,14 @@ docker compose logs -f backend
 
 Open http://localhost. The backend applies committed Prisma migrations before serving traffic. Stop with docker compose down. Avoid docker compose down -v unless you intend to delete local data.
 
-For separate frontend/backend development, see [Local development](docs/development.md).
+**New contributors:** follow the detailed [Getting started guide](docs/getting-started.md) for OAuth app setup, environment variables, first login, direct local development, and common setup errors.
 
 ## Deployment
 
 - [AWS EC2 / Oracle Cloud deployment](docs/deployment/aws-ec2-oracle-cloud.md)
 - [Runtime configuration reference](docs/deployment/configuration.md)
 - [Operations runbook](docs/operations/runbook.md)
+- [Release checklist](docs/operations/release-checklist.md)
 - [Reliability, security and release engineering](docs/operations/reliability-security-release.md)
 - [Production topology](docs/architecture/production-topology.md)
 - [Runtime architecture and scaling](docs/architecture/runtime-and-scaling.md)
@@ -103,19 +102,20 @@ The current trace implementation propagates request/trace context into structure
 - Browser smoke tests: `cd client && npm run test:e2e`
 - Compose: `docker compose config --quiet`
 
-CI validates Prisma, backend tests, frontend lint/build, Playwright, Compose/Caddy configuration, and production image builds. Version tags publish images to GHCR. Optional VM deployment requires repository secrets.
-
-The manual k6 workflow is intended for staging. No production throughput or latency claims are made until a representative benchmark has been run against a deployed environment.
+CI validates Prisma, backend tests, frontend lint/build, Playwright, Compose/Caddy configuration, and production image builds. Version tags publish images to GHCR. Manual k6 checks are intended for staging; no production throughput or latency claims are made without representative benchmark evidence.
 
 ## Documentation and contribution
 
-Start with the [documentation index](docs/README.md).
+Start with the [documentation index](docs/README.md). Key entry points:
 
-- Product scope and requirements: [PRD](docs/product/PRD.md)
-- Code ownership and directory map: [Codebase map](docs/architecture/codebase-map.md)
-- AI coding-agent instructions: [AGENTS.md](AGENTS.md) and [agent system prompt](docs/ai/agent-system-prompt.md)
-- Local development: [Development guide](docs/development.md)
-- Contribution workflow: [CONTRIBUTING.md](CONTRIBUTING.md)
+- [Getting started](docs/getting-started.md)
+- [Product user guide](docs/product/user-guide.md)
+- [Data model](docs/architecture/data-model.md)
+- [Troubleshooting](docs/development/troubleshooting.md)
+- [Code review guide](docs/contributing/code-review-guide.md)
+- [Documentation guide](docs/contributing/documentation-guide.md)
+- [CONTRIBUTING.md](CONTRIBUTING.md)
+- [AGENTS.md](AGENTS.md)
 
 Security issues should follow [SECURITY.md](SECURITY.md).
 
