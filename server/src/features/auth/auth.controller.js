@@ -1,4 +1,5 @@
-import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
+import { matchesOAuthState } from './oauthState.js';
 import authService from './auth.service.js';
 import { SESSION_COOKIE_NAME } from '../../config/session.js';
 
@@ -44,10 +45,9 @@ export const githubCallback = async (req, res, next) => {
       });
     }
 
-    const expected = Buffer.from(req.session.oauthState);
-    const received = Buffer.from(state);
+    const expectedState = req.session.oauthState;
     delete req.session.oauthState;
-    if (expected.length !== received.length || !timingSafeEqual(expected, received)) {
+    if (!matchesOAuthState(expectedState, state)) {
       return res.status(400).json({
         success: false,
         error: { code: 'OAUTH_STATE_INVALID', message: 'Invalid OAuth callback. Please try signing in again.' }
