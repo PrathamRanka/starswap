@@ -13,27 +13,29 @@ export default function LeaderboardPage() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const fetchLeaderboard = async () => {
+    if (!user) return;
+
+    let cancelled = false;
+    const loadLeaderboard = async () => {
       try {
         const result = await leaderboardApi.getTopRepos(50);
-        if (result.success) {
+        if (!cancelled && result.success) {
           setRepos(result.data);
         }
       } catch (err) {
         console.error("Failed to fetch leaderboard", err);
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     };
 
-    if (user) {
-      fetchLeaderboard();
-    } else if (!authLoading) {
-      setLoading(false);
-    }
-  }, [user, authLoading]);
+    void loadLeaderboard();
+    return () => {
+      cancelled = true;
+    };
+  }, [user]);
 
-  if (loading) {
+  if (authLoading || (user && loading)) {
     return (
       <div className="min-h-screen w-full bg-black flex items-center justify-center">
         <div className="w-8 h-8 border-t-2 border-white/50 rounded-full animate-spin"></div>

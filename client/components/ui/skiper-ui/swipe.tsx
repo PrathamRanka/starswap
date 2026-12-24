@@ -174,10 +174,8 @@ export const Carousel_002 = ({
   const [cards, setCards] = useState<FeedItem[]>(feed);
   const isSwiping = useRef(false);
 
-  // Sync when the parent feed changes (new pages loaded)
-  useEffect(() => {
-    setCards(feed);
-  }, [feed]);
+  // The parent keys this component by the feed IDs, so new pages remount
+  // the stack without synchronizing duplicate state in an effect.
 
   const dismiss = useCallback(
     async (repo: FeedItem, direction: "left" | "right") => {
