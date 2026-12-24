@@ -88,6 +88,9 @@ model Repo {
   @@index([visibilityScore])
   @@index([isActive, visibilityScore(sort: Desc), id(sort: Desc)])
   @@index([isActive, githubStars(sort: Desc)])
+  @@index([isActive, language, visibilityScore(sort: Desc), id(sort: Desc)])
+  @@index([isActive, language, githubStars(sort: Desc), id(sort: Desc)])
+  @@index([isActive, createdAt(sort: Desc), id(sort: Desc)])
 }
 
 model SwipeAction {
