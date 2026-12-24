@@ -25,7 +25,7 @@ test('request context preserves a safe request id and emits metrics on finish', 
 
   const metrics = renderPrometheusMetrics();
   assert.match(metrics, /starswap_http_requests_total/);
-  assert.match(metrics, /route="\\/health\\/live"/);
+  assert.match(metrics, /route="\/health\/live"/);
 });
 
 test('request context replaces malformed request ids', () => {
