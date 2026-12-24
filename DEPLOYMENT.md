@@ -14,7 +14,7 @@ Start with the [AWS EC2 / Oracle Cloud deployment guide](./docs/deployment/aws-e
 | PostgreSQL | `postgres:16-alpine` | Internal data network | Durable data |
 | Redis | `redis:7-alpine` | Internal data network | Sessions, cache, rate limiting |
 
-Only Caddy publishes host ports. The frontend and backend share a single public origin. Caddy forwards `/api/*` and `/health/*` to the backend and all other requests to Next.js. This keeps session cookies first-party.
+Only Caddy publishes host ports. The frontend and backend share a single public origin. Caddy forwards `/api/*` and `/health/*` to the backend and all other requests to Next.js. It rewrites the public API prefix to the backend's `/api/v1/*` route prefix. This keeps session cookies first-party.
 
 ## Environment variables
 
@@ -25,9 +25,10 @@ All deployment variables are configured in the root `.env` file. Start from `.en
 | `APP_DOMAIN` | Yes | Public hostname, without scheme. Use `:80` for local HTTP. |
 | `FRONTEND_URL` | Yes | Exact browser origin allowed by backend CORS |
 | `FRONTEND_URLS` | No | Comma-separated additional origins; when set it replaces `FRONTEND_URL` as the CORS allowlist |
+| `BACKEND_ORIGIN` | No | Frontend rewrite destination, baked into the Next.js image at build time. Defaults to the internal Compose backend URL. |
 | `GITHUB_CLIENT_ID` | Yes | GitHub OAuth application client ID |
 | `GITHUB_CLIENT_SECRET` | Yes | GitHub OAuth application client secret |
-| `GITHUB_CALLBACK_URL` | Yes | OAuth callback URL, same origin as the frontend |
+| `GITHUB_CALLBACK_URL` | Yes | Public OAuth callback URL, same origin as the frontend |
 | `GITHUB_TOKEN` | No | Optional token for higher GitHub REST API limits |
 | `SESSION_SECRET` | Yes | Long, random session signing secret |
 | `POSTGRES_USER` | No | Database user; defaults to `starswap` |
@@ -55,11 +56,11 @@ Docker Compose uses backend readiness and service health checks to sequence star
 
 ## Frontend-only or split deployments
 
-The Next.js configuration supports `BACKEND_ORIGIN` for a deployment where Next.js rewrites `/api/*` to a separately hosted backend. The default self-hosted Compose topology does not require a browser-visible backend hostname. If you split frontend and backend across different public sites, revisit cookie `SameSite` / `Secure` settings, CORS, OAuth callback behavior, and trusted proxy configuration before going live.
+The Next.js configuration supports `BACKEND_ORIGIN` for a deployment where Next.js rewrites `/api/*` to a separately hosted backend. Set it as a Docker build argument or in the root `.env` before rebuilding the frontend image. The default self-hosted Compose topology does not require a browser-visible backend hostname. If you split frontend and backend across different public sites, revisit cookie `SameSite` / `Secure` settings, CORS, OAuth callback behavior, and trusted proxy configuration before going live.
 
 ## CI and release checks
 
-GitHub Actions validates Prisma, generates the Prisma client, runs frontend lint/build, and builds the backend and frontend Docker images. CI does not provision cloud resources or verify external OAuth credentials, DNS, firewall rules, managed database connectivity, or live TLS issuance.
+GitHub Actions validates Prisma, generates the Prisma client, runs frontend lint/build, validates Compose and Caddy configuration, and builds the backend and frontend Docker images. CI does not provision cloud resources or verify external OAuth credentials, DNS, firewall rules, managed database connectivity, or live TLS issuance.
 
 ## Operations
 
