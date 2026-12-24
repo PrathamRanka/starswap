@@ -30,8 +30,25 @@ jobs:
           docker run --rm -e APP_DOMAIN=:80 -v "$PWD/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2-alpine caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
 
   backend:
-    name: Backend validation and image
+    name: Backend validation, migrations and image
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ${{ github.run_id }}
+          POSTGRES_DB: starswap
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d starswap"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql://postgres:${{ github.run_id }}@localhost:5432/starswap?schema=public
+      RUN_DB_INTEGRATION: "true"
     defaults:
       run:
         working-directory: ./server
@@ -44,15 +61,15 @@ jobs:
           cache-dependency-path: server/package-lock.json
       - run: npm ci
       - name: Check backend JavaScript syntax
-        run: find src test -name '*.js' -print0 | xargs -0 -n1 node --check
-      - name: Run backend tests
-        run: npm test
+        run: find src test scripts -name '*.js' -print0 | xargs -0 -n1 node --check
       - name: Validate Prisma schema
         run: npx prisma validate
-        env:
-          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/starswap?schema=public
       - name: Generate Prisma Client
         run: npx prisma generate
+      - name: Apply migrations to a clean PostgreSQL database
+        run: npx prisma migrate deploy
+      - name: Run unit and PostgreSQL integration tests
+        run: npm test
       - name: Build backend Docker image
         run: docker build -t starswap-backend:ci .
 
