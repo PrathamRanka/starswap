@@ -1,10 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { renderRuntimeMetrics } from '../utils/metrics.js';
+import { incrementMetric, observeMetric, renderRuntimeMetrics, resetMetricsForTests as resetRuntimeMetrics } from '../utils/metrics.js';
 import { createTraceContext, runWithTraceContext } from '../utils/traceContext.js';
-
-const counters = new Map();
-const durations = new Map();
-const escapeLabel = (value) => String(value).replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/"/g, '\\"');
 
 export function requestContext(req, res, next) {
   const supplied = req.get('x-request-id');
@@ -12,42 +8,36 @@ export function requestContext(req, res, next) {
   const trace = createTraceContext(req.get('traceparent'), req.requestId);
   req.traceId = trace.traceId;
   res.setHeader('X-Request-Id', req.requestId);
+  res.setHeader('X-Trace-Id', trace.traceId);
+
   const startedAt = process.hrtime.bigint();
-  res.on('finish', () => {
-    const route = req.route?.path ? `${req.baseUrl || ''}${req.route.path}` : req.path.startsWith('/health/') ? req.path : 'unmatched';
-    const key = JSON.stringify([req.method, route, res.statusCode]);
-    counters.set(key, (counters.get(key) || 0) + 1);
-    const elapsedMs = Number(process.hrtime.bigint() - startedAt) / 1e6;
-    const duration = durations.get(key) || { count: 0, sum: 0 };
-    duration.count += 1;
-    duration.sum += elapsedMs;
-    durations.set(key, duration);
+  res.once('finish', () => {
+    // Use Express's matched route template, never raw path parameters, to keep
+    // metric cardinality bounded and avoid putting user identifiers in labels.
+    const route = req.route?.path
+      ? `${req.baseUrl || ''}${req.route.path}`
+      : req.path.startsWith('/health/') ? req.path : 'unmatched';
+    const labels = {
+      method: req.method,
+      route: String(route),
+      status: String(res.statusCode)
+    };
+    incrementMetric('starswap_http_requests_total', labels);
+    observeMetric(
+      'starswap_http_request_duration_ms',
+      { method: labels.method, route: labels.route },
+      Number(process.hrtime.bigint() - startedAt) / 1e6,
+      [5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000]
+    );
   });
+
   runWithTraceContext(trace, next);
 }
 
 export function renderPrometheusMetrics() {
-  const lines = [
-    '# HELP starswap_http_requests_total Total HTTP responses.',
-    '# TYPE starswap_http_requests_total counter',
-    '# HELP starswap_http_request_duration_ms HTTP request duration summary in milliseconds.',
-    '# TYPE starswap_http_request_duration_ms summary'
-  ];
-  for (const [key, value] of counters) {
-    const [method, route, status] = JSON.parse(key);
-    const labels = `method="${escapeLabel(method)}",route="${escapeLabel(route)}",status="${escapeLabel(status)}"`;
-    lines.push(`starswap_http_requests_total{${labels}} ${value}`);
-  }
-  for (const [key, value] of durations) {
-    const [method, route, status] = JSON.parse(key);
-    const labels = `method="${escapeLabel(method)}",route="${escapeLabel(route)}",status="${escapeLabel(status)}"`;
-    lines.push(`starswap_http_request_duration_ms_sum{${labels}} ${value.sum.toFixed(3)}`);
-    lines.push(`starswap_http_request_duration_ms_count{${labels}} ${value.count}`);
-  }
-  return `${lines.join('\n')}\n${renderRuntimeMetrics()}`;
+  return renderRuntimeMetrics();
 }
 
 export function resetMetricsForTests() {
-  counters.clear();
-  durations.clear();
+  resetRuntimeMetrics();
 }
