@@ -14,7 +14,7 @@ The readiness endpoint returns HTTP 503 if PostgreSQL or Redis is unavailable.
 
 ## PostgreSQL backup
 
-Use the maintained backup script, which verifies the compressed archive, writes a checksum, prunes old local backups, and optionally uploads to S3:
+Use the maintained backup script, which verifies the compressed archive, writes a checksum, prunes old local backups, and optionally uploads to S3. A daily systemd timer is provided in `ops/starswap-backup.timer` and `ops/starswap-backup.service`.
 
 ```bash
 bash ops/backup-postgres.sh
