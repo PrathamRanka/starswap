@@ -20,15 +20,23 @@ jobs:
     if: ${{ github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && vars.AUTO_DEPLOY == 'true') }}
     runs-on: ubuntu-latest
     steps:
-      - name: Resolve deployment tag
+      - name: Resolve and validate deployment tag
         id: tag
         shell: bash
+        env:
+          IMAGE_TAG_INPUT: ${{ inputs.image_tag }}
+          WORKFLOW_RUN_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
           if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
-            echo "value=${{ inputs.image_tag }}" >> "$GITHUB_OUTPUT"
+            tag="$IMAGE_TAG_INPUT"
           else
-            echo "value=sha-${{ github.event.workflow_run.head_sha }}" >> "$GITHUB_OUTPUT"
+            tag="sha-$WORKFLOW_RUN_SHA"
           fi
+          if [[ ! "$tag" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ ]]; then
+            echo "Invalid Docker image tag" >&2
+            exit 1
+          fi
+          echo "value=$tag" >> "$GITHUB_OUTPUT"
       - name: Normalize image owner
         id: owner
         shell: bash
