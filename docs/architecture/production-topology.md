@@ -9,6 +9,8 @@ flowchart TB
   Caddy -->|Pages and assets| Frontend[Next.js :3000]
   Backend -->|Private Docker network| PostgreSQL[(PostgreSQL)]
   Backend -->|Private Docker network| Redis[(Redis)]
+  Backend -->|Transactional outbox| Outbox[(PostgreSQL Outbox)]
+  Outbox -->|Retrying worker| GitHub
   Backend <-->|HTTPS outbound| GitHub[GitHub OAuth / REST API]
 ```
 
@@ -30,6 +32,12 @@ Compose waits for PostgreSQL and Redis health before starting the backend. The b
 - `/health/ready`: PostgreSQL and Redis readiness
 
 Compose checks backend readiness and waits for it before starting the frontend and proxy.
+
+## Runtime guardrails
+
+Compose applies per-container memory/CPU ceilings and rotates JSON logs (10 MB per file, five files retained). Tune these values against real VM memory and traffic before increasing concurrency. The backend emits request metrics at `/metrics` when a bearer token is configured and correlates errors through `X-Request-Id`.
+
+GitHub star writes are persisted in a PostgreSQL outbox within the swipe transaction and processed asynchronously with retry/backoff. A separate scheduled job reconciles recent STAR actions against GitHub rather than performing that work during feed requests.
 
 ## Scaling boundary
 
