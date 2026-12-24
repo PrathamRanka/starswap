@@ -46,7 +46,7 @@ This document describes the current repository layout. It is a navigation guide,
 | `scripts/` | Operator scripts such as outbox replay |
 | `prisma/schema.prisma` | Current data model |
 | `prisma/migrations/` | Ordered, committed database migrations |
-| `test/` | Node test-runner unit and integration tests |
+| `test/` | Central Node test-runner unit and integration suite |
 
 ### Feature module convention
 
