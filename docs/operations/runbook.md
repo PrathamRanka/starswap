@@ -90,3 +90,12 @@ Do not use `docker compose down -v` in production. The `-v` flag removes named v
 ## Metrics and diagnostics
 
 Set `METRICS_TOKEN` to enable the protected Prometheus endpoint at `/metrics`. Include the bearer token in monitoring scrapes and keep the endpoint off public dashboards. Use `X-Request-Id` from an error response to correlate it with structured application logs. See [reliability and release engineering](./reliability-security-release.md) for metrics, security controls, automated tests, and release workflows.
+
+
+## Container resource and log limits
+
+The Compose baseline applies memory/CPU ceilings to each container and rotates Docker JSON logs at 10 MB per file with five files retained. Inspect current usage with `docker stats` and `docker system df`. If the VM is smaller than the documented baseline, lower limits carefully and avoid building images on a memory-constrained production VM. Increase limits only after checking host memory and swap pressure.
+
+## Scheduled jobs
+
+The backend runs the durable GitHub star outbox worker every 10 seconds, the GitHub repository sync every five minutes, the leaderboard reconciliation hourly, and stale swipe reconciliation every 30 minutes. Inspect backend logs for `Outbox event processing failed`, `Outbox worker batch failed`, and reconciliation job failures. Persistent failed outbox events require the user to reconnect GitHub or an operator to inspect the recorded `lastError` in the `OutboxEvent` table.
