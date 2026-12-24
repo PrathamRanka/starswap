@@ -22,7 +22,7 @@ jobs:
       - name: Validate GitHub Actions workflows
         uses: reviewdog/action-actionlint@v1
       - name: Validate operations shell scripts
-        run: bash -n ops/backup-postgres.sh ops/restore-postgres.sh
+        run: bash -n ops/backup-postgres.sh && bash -n ops/restore-postgres.sh
       - name: Validate Docker Compose configuration
         run: |
           cp .env.example .env
