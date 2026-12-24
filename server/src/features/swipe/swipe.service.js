@@ -4,6 +4,7 @@ import swipeRepository from './swipe.repository.js'
 import { calculateLeaderboardScore } from '../../utils/scoring.js'
 import { differenceInDaysUTC } from '../../utils/streak.js'
 import logger from '../../utils/logger.js'
+import { decrypt } from '../../utils/crypto.js'
 
 const swipeService = {
 
@@ -26,7 +27,7 @@ const swipeService = {
     }
 
     if (current > 30) {
-      throw new Error('Swipe rate limit exceeded')
+      throw Object.assign(new Error('Swipe rate limit exceeded.'), { statusCode: 429, code: 'RATE_LIMITED' })
     }
 
     let result;
@@ -50,10 +51,10 @@ const swipeService = {
 
       const targetRepo = await tx.repo.findUnique({ where: { id: repoId } })
       if (!targetRepo) {
-        throw new Error('Repository does not exist')
+        throw Object.assign(new Error('Repository does not exist.'), { statusCode: 404, code: 'REPOSITORY_NOT_FOUND' })
       }
       if (targetRepo.ownerId === userId) {
-        throw new Error('Self-swiping interaction is forbidden.')
+        throw Object.assign(new Error('You cannot swipe on your own repository.'), { statusCode: 403, code: 'SELF_SWIPE_FORBIDDEN' })
       }
 
       let swipe;
@@ -202,10 +203,14 @@ const swipeService = {
     }
 
     if (type === 'STAR') {
-      await redis.zAdd('leaderboard', {
-        score: result.newScore,
-        value: userId
-      })
+      try {
+        await redis.zAdd('leaderboard', {
+          score: result.newScore,
+          value: userId
+        });
+      } catch (error) {
+        logger.warn('Leaderboard cache update deferred to reconciliation job', { userId, error: error.message });
+      }
 
       // GitHub's remote star mutation is handled by the durable outbox worker.
       // The local swipe commits immediately; transient GitHub failures are retried.
