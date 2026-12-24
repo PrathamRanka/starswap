@@ -8,14 +8,15 @@ const swipeRepository = {
     })
   },
 
-  createSwipe(tx, userId, repoId, type, ipAddress, userAgent) {
+  createSwipe(tx, userId, repoId, type, ipAddress, userAgent, idempotencyKey = null) {
     return tx.swipeAction.create({
       data: {
         userId,
         repoId,
         type,
         ipAddress,
-        userAgent
+        userAgent,
+        idempotencyKey
       }
     })
   },
