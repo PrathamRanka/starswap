@@ -25,17 +25,27 @@ StarSwap is a social discovery platform for open-source developers. Discover Git
 
 ## Architecture
 
-The browser uses one public application origin. Caddy routes API and health requests to Express and other requests to Next.js. The backend connects to private PostgreSQL and Redis services on the Docker network.
+StarSwap is a **modular monolith** with separate API and background-worker processes. The API handles HTTP traffic. The worker runs scheduled jobs and delivers outbox events. PostgreSQL stores durable application state and outbox events, while Redis provides shared sessions, rate limiting, caching, and scheduler leases.
 
 ```mermaid
 flowchart TB
   Browser -->|HTTPS| Caddy
   Caddy -->|API and health| API[Express API]
   Caddy -->|Pages and assets| Web[Next.js]
-  API --> Postgres[(PostgreSQL)]
+
+  API --> PostgreSQL[(PostgreSQL)]
   API --> Redis[(Redis)]
   API <-->|OAuth and repository data| GitHub[GitHub API]
+
+  API -->|Swipe transaction writes event| Outbox[(Transactional Outbox)]
+  Worker[Background Worker] -->|SKIP LOCKED claims, retries| Outbox
+  Worker -->|Scheduled jobs and GitHub delivery| GitHub
+  Worker -->|Distributed leases| Redis
 ```
+
+The outbox provides at-least-once delivery, not exactly-once processing. The worker uses database row ownership and expiring leases; scheduled jobs use Redis owner-token leases. GitHub calls are protected by bounded concurrency and a circuit breaker.
+
+For the full component topology, failure semantics, design patterns, and scaling constraints, see [Production architecture](docs/architecture/production-topology.md) and [Runtime architecture and scaling](docs/architecture/runtime-and-scaling.md).
 
 ## Run locally
 
@@ -66,17 +76,23 @@ For separate frontend/backend development, see [Local development](docs/developm
 - [Operations runbook](docs/operations/runbook.md)
 - [Reliability, security and release engineering](docs/operations/reliability-security-release.md)
 - [Production topology](docs/architecture/production-topology.md)
+- [Runtime architecture and scaling](docs/architecture/runtime-and-scaling.md)
 
 ## Health and observability
 
 - GET /health/live: process liveness
 - GET /health/ready: PostgreSQL and Redis readiness
-- GET /metrics: protected Prometheus metrics when METRICS_TOKEN is configured
+- GET /metrics: protected API Prometheus metrics when METRICS_TOKEN is configured
+- Worker metrics: internal Prometheus endpoint on port 5001
 - Responses include X-Request-Id for log correlation
+
+The current trace implementation propagates request/trace context into structured logs. It does not yet export OpenTelemetry spans to a tracing backend.
 
 ## Tests and CI
 
 Backend tests: cd server && npm test. Frontend browser tests: cd client && npm run test:e2e. CI validates Prisma, backend tests, frontend lint/build, Playwright, Compose/Caddy configuration, and production image builds. Version tags publish images to GHCR. Optional VM deployment requires repository secrets.
+
+The manual k6 workflow is intended for staging. No production throughput or latency claims are made until a representative benchmark has been run against a deployed environment.
 
 ## Documentation and contribution
 
