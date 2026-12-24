@@ -5,11 +5,19 @@ import { calculateLeaderboardScore } from '../../utils/scoring.js'
 import { differenceInDaysUTC } from '../../utils/streak.js'
 import logger from '../../utils/logger.js'
 import { decrypt } from '../../utils/crypto.js'
-import { resolveSwipeReplay } from './swipe.idempotency.js'
+import { resolveSwipeReplay, resolveIdempotencyReplay } from './swipe.idempotency.js'
 
 const swipeService = {
 
-  async processSwipe(userId, repoId, type, ipAddress, userAgent) {
+  async processSwipe(userId, repoId, type, ipAddress, userAgent, idempotencyKey = null) {
+    if (idempotencyKey) {
+      const keyedSwipe = await prisma.swipeAction.findUnique({
+        where: { userId_idempotencyKey: { userId, idempotencyKey } }
+      });
+      const keyedReplay = resolveIdempotencyReplay(keyedSwipe, repoId, type);
+      if (keyedReplay) return keyedReplay;
+    }
+
     const existing = await prisma.swipeAction.findUnique({
       where: { userId_repoId: { userId, repoId } }
     });
@@ -58,7 +66,7 @@ const swipeService = {
         }
 
         const swipe = await swipeRepository.createSwipe(
-          tx, userId, repoId, type, ipAddress, userAgent
+          tx, userId, repoId, type, ipAddress, userAgent, idempotencyKey
         );
         if (type !== 'STAR') return { swipe };
 
@@ -134,6 +142,13 @@ const swipeService = {
       }, { timeout: 15000 });
     } catch (error) {
       if (error.code === 'P2002') {
+        if (idempotencyKey) {
+          const keyedSwipe = await prisma.swipeAction.findUnique({
+            where: { userId_idempotencyKey: { userId, idempotencyKey } }
+          });
+          const keyedReplay = resolveIdempotencyReplay(keyedSwipe, repoId, type);
+          if (keyedReplay) return keyedReplay;
+        }
         const racedSwipe = await prisma.swipeAction.findUnique({
           where: { userId_repoId: { userId, repoId } }
         });
@@ -141,6 +156,14 @@ const swipeService = {
         if (racedReplay) return racedReplay;
       }
       throw error;
+    }
+
+    // A successful swipe changes this user's feed eligibility. Versioning avoids
+    // scanning or deleting every cursor/filter-specific cache entry.
+    try {
+      await redis.incr(`feed:user:${userId}:version`);
+    } catch (error) {
+      logger.warn('User feed cache invalidation deferred to TTL', { userId, error: error.message });
     }
 
     if (type === 'STAR') {
@@ -179,6 +202,7 @@ const swipeService = {
         include: { repo: true }
       });
 
+      let feedChanged = false;
       for (const swipe of recentSwipes) {
         if (!swipe.repo?.fullName) continue;
 
@@ -211,10 +235,18 @@ const swipeService = {
                 data: { starsReceived: { decrement: 1 } }
               });
             });
+            feedChanged = true;
             // githubStars remains sourced from the scheduled upstream GitHub sync.
           }
         } catch (apiErr) {
           console.error(`[Reverse Sync] Failed API ping for ${swipe.repo.fullName}`, apiErr.message);
+        }
+      }
+      if (feedChanged) {
+        try {
+          await redis.incr(`feed:user:${userId}:version`);
+        } catch (error) {
+          logger.warn('Stale swipe feed invalidation deferred to TTL', { userId, error: error.message });
         }
       }
     } catch (err) {
