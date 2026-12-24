@@ -1,70 +1,77 @@
-# Runtime architecture and operating model
+# Runtime architecture and scaling
 
-StarSwap uses a modular-monolith application model with two runtime roles:
+StarSwap is a modular monolith with independently deployable API and worker processes. The API owns HTTP traffic. The worker owns scheduled maintenance and outbox delivery. PostgreSQL is the durable source of truth; Redis provides shared sessions, rate limits, cache generations, and short-lived coordination.
 
-- **API** handles HTTP requests and owns no scheduled background work.
-- **Worker** runs scheduled reconciliation, GitHub synchronization, leaderboard maintenance, abuse monitoring, and the transactional outbox dispatcher.
+## Runtime roles
 
-Both roles use the same feature modules, Prisma database, and Redis instance. This keeps domain logic in one codebase while allowing API and background capacity to scale independently.
+- API: request context, security middleware, Redis-backed global rate limiting, sessions, feature routes, health checks, and HTTP metrics.
+- Worker: GitHub repository sync, abuse monitoring, leaderboard recalculation, stale-swipe reconciliation, outbox delivery, and an internal Prometheus metrics endpoint on port 5001.
+- PostgreSQL: user and repository state, swipe transactions, and durable outbox events.
+- Redis: shared session storage, atomic rate-limit windows, feed cache generation, and owner-token scheduler leases.
 
-## Request path
+The worker starts after the API has completed Prisma migrations in the Compose topology. The metrics port is internal to the application network and is not published on the host.
 
-1. Express applies request context, security headers, CORS, payload limits, and the shared Redis rate limiter.
-2. Session middleware loads the Redis-backed session.
-3. Feature routers validate and dispatch requests to feature services.
-4. Prisma transactions own durable state changes. External GitHub side effects are represented by outbox records.
-5. Redis is used for shared, ephemeral coordination and cache/projection data. PostgreSQL remains the source of truth.
+## Patterns in use
 
-The global rate limiter uses an atomic Lua increment-with-expiry operation. This avoids the race between separate `INCR` and `EXPIRE` calls and shares the limit across API replicas. The existing stricter swipe-specific Redis limiter remains in place.
-
-## Patterns and boundaries
-
-| Pattern | Current application |
+| Pattern | Implementation |
 | --- | --- |
-| Modular monolith | Feature folders keep auth, swipe, repository, user, leaderboard, and admin code cohesive. |
-| Transactional outbox | Swipe persistence and the requested GitHub side effect are committed together. |
-| Repository boundary | Feature repositories encapsulate Prisma query details where they already exist. |
-| Middleware composition | Cross-cutting HTTP concerns are applied once at the application boundary. |
-| Worker process separation | Scheduled work is isolated from API replicas. |
-| Redis atomic operations | Shared rate-limit counters are incremented with TTL in one Lua execution. |
+| Modular monolith | Existing feature modules remain cohesive and deploy together. |
+| Repository pattern | Feature repositories encapsulate Prisma query details. |
+| Strategy pattern | Feed ranking resolves trending, popular, and recent orderings through one strategy registry. |
+| Dependency injection | Outbox worker accepts database, handler, worker identity, and clock dependencies for deterministic tests. |
+| Ports/adapters boundary | GitHub API access is isolated behind the GitHub client adapter. |
+| Transactional outbox | The swipe transaction persists the remote GitHub operation for asynchronous delivery. |
+| Lease-based coordination | Scheduled jobs acquire owner-token Redis leases with renewal and compare-and-delete release. |
+| Queue claiming | PostgreSQL row locking with SKIP LOCKED atomically claims due outbox rows across workers. |
+| Circuit breaker | GitHub read requests open after repeated network, 429, or 5xx failures and allow a recovery probe. |
+| Bulkhead | GitHub API calls have bounded concurrency and a bounded waiting queue. |
 
-Do not introduce a second abstraction for a helper that already exists. New shared utilities should be created only when multiple callers have the same semantics and lifecycle.
+Shared helpers are introduced only for repeated semantics. Avoid wrapping simple one-off code in extra abstractions.
 
-## Operational commands
+## Outbox lifecycle
 
-Run the API:
+PENDING -> PROCESSING -> COMPLETED
 
-```bash
-cd server
-npm start
-```
+Transient failures return to PENDING with exponential backoff and optional Retry-After support. Permanent failures and exhausted retries move to FAILED, which is the dead-letter state. Claims carry lockedBy and leaseUntil. A worker renews its lease while processing and only updates an event while it still owns the claim.
 
-Run background jobs separately:
+Delivery is at-least-once. GitHub star PUT is idempotent, but any future non-idempotent consumer must add an idempotency key or deduplication record. A worker can lose its lease after a remote request has succeeded, so a retry may repeat the remote operation.
 
-```bash
-cd server
-npm run start:worker
-```
+Inspect failed events with a query selecting id, type, attempts, lastError, and createdAt from OutboxEvent where status is FAILED. Replay all failed events or selected IDs with:
 
-The Docker Compose stack starts one worker service alongside the API. Keep the worker at one replica until the outbox and each scheduled job have database-backed leases or equivalent distributed ownership. The process-local overlap guards are not a multi-worker coordination mechanism.
+    cd server
+    npm run outbox:replay
+    npm run outbox:replay -- event-id-1 event-id-2
 
-## Scaling and delivery guarantees
+Replay only after checking why the event failed. The command resets attempts and schedules selected failed events for immediate retry.
 
-- API replicas can share Redis-backed rate limiting and Redis-backed sessions.
-- The worker is independently deployable and restartable.
-- The outbox provides durable at-least-once delivery. External operations must remain idempotent because a worker can crash after a remote side effect succeeds but before the database records completion.
-- Do not scale the worker horizontally until event claims use expiring leases, ownership tokens, and conditional completion updates, and every scheduled reconciliation job has distributed coordination.
-- Kafka is intentionally not part of this topology. Add a broker only when measured throughput, independent consumer groups, replay requirements, or event-retention needs exceed the PostgreSQL outbox model.
+## Scheduler leases
 
-## Next hardening gates
+Every scheduled job uses a Redis lease with a random owner token. Heartbeats extend the lease, and release uses compare-and-delete so one process cannot release another process's lock. This protects overlapping worker replicas under normal Redis operation.
 
-Before multi-worker production scaling:
+If Redis becomes unavailable long enough for a lease to expire, a second worker may begin the same job. Job operations should therefore remain idempotent. The outbox has stronger database row ownership and conditional completion because it is the critical delivery path.
 
-1. Replace stale-processing timestamp recovery with explicit `leaseUntil`, `lockedBy`, and ownership-checked completion.
-2. Claim outbox batches atomically with PostgreSQL row locking (`FOR UPDATE SKIP LOCKED`) and add a bounded dead-letter inspection/replay workflow.
-3. Add distributed leases to GitHub sync, leaderboard recalculation, and stale-swipe reconciliation.
-4. Add concurrency tests for duplicate delivery, lease expiry, worker termination, and Redis/PostgreSQL outages.
-5. Add OpenTelemetry traces and export request, queue-age, retry, and worker-duration metrics to a Prometheus-compatible collector.
-6. Add ranking strategies only where product requirements expose genuinely different ranking policies. Keep the current scoring functions as the shared policy implementation until then.
+## Redis and failure policy
 
-These are explicit scale gates, not claims that a single-process deployment already provides multi-worker guarantees.
+The global HTTP rate limiter uses one Lua operation for increment plus TTL. This prevents the INCR/EXPIRE race and shares a fixed window across API replicas. Redis failures fail closed with HTTP 503 for rate-limited traffic, preserving the existing security policy.
+
+Redis is not a source of truth. Feed cache and leaderboard projections can be rebuilt from PostgreSQL. Do not add Kafka until measured outbox throughput, independent consumer groups, replay requirements, or event-retention needs justify operating another stateful system.
+
+## Observability
+
+The API /metrics endpoint reports HTTP request totals and durations plus process-local runtime metrics. The worker exposes /metrics on internal port 5001 and reports job lease outcomes, job duration, and outbox delivery outcomes. Structured logs carry job/event identifiers and failure context.
+
+These metrics are useful operational baselines, not distributed traces. OpenTelemetry SDK/exporter wiring should be added when a trace collector and deployment endpoint are selected. Do not claim end-to-end tracing until spans are exported and verified.
+
+## Performance testing
+
+See ops/performance/README.md. The k6 workflow is manual and targets staging. It starts with a non-mutating health check, and can be pointed at a read-only authenticated route with a dedicated staging cookie.
+
+Record the commit SHA, machine/container limits, dataset size, arrival rate, duration, and p50/p95/p99 before comparing results. Do not infer production capacity from the liveness benchmark.
+
+## Scaling guidance
+
+- Scale API replicas independently. Redis sessions and global rate limiting are shared.
+- Scale worker replicas only with scheduler lease and outbox ownership protections enabled.
+- Keep PostgreSQL connection pools bounded as replicas increase.
+- Monitor queue age, retry/dead-letter counts, job duration, Redis availability, DB pool saturation, and HTTP p95/p99.
+- Keep Kafka out until measured workload and consumer requirements warrant it.

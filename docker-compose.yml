@@ -26,8 +26,7 @@ services:
         condition: service_healthy
       backend:
         condition: service_healthy
-    networks:
-      - edge
+    networks: [edge]
 
   frontend:
     image: ghcr.io/${GHCR_OWNER:-prathamranka}/starswap-frontend:${IMAGE_TAG:-latest}
@@ -45,8 +44,7 @@ services:
       PORT: 3000
       HOSTNAME: 0.0.0.0
       BACKEND_ORIGIN: http://backend:5000
-    expose:
-      - "3000"
+    expose: ["3000"]
     depends_on:
       backend:
         condition: service_healthy
@@ -56,9 +54,7 @@ services:
       timeout: 5s
       start_period: 30s
       retries: 3
-    networks:
-      - edge
-      - app
+    networks: [edge, app]
 
   backend:
     image: ghcr.io/${GHCR_OWNER:-prathamranka}/starswap-backend:${IMAGE_TAG:-latest}
@@ -69,15 +65,13 @@ services:
     mem_limit: 768m
     cpus: 1.0
     logging: *default-logging
-    env_file:
-      - .env
+    env_file: [.env]
     environment:
       NODE_ENV: production
       PORT: 5000
       DATABASE_URL: postgresql://${POSTGRES_USER:-starswap}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@database:5432/${POSTGRES_DB:-starswap}?schema=public
       REDIS_URL: redis://redis:6379
-    expose:
-      - "5000"
+    expose: ["5000"]
     depends_on:
       database:
         condition: service_healthy
@@ -89,10 +83,7 @@ services:
       timeout: 10s
       start_period: 45s
       retries: 5
-    networks:
-      - edge
-      - app
-      - data
+    networks: [edge, app, data]
 
   worker:
     image: ghcr.io/${GHCR_OWNER:-prathamranka}/starswap-backend:${IMAGE_TAG:-latest}
@@ -104,20 +95,21 @@ services:
     mem_limit: 512m
     cpus: 0.75
     logging: *default-logging
-    env_file:
-      - .env
+    env_file: [.env]
     environment:
       NODE_ENV: production
       DATABASE_URL: postgresql://${POSTGRES_USER:-starswap}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@database:5432/${POSTGRES_DB:-starswap}?schema=public
       REDIS_URL: redis://redis:6379
+      WORKER_METRICS_PORT: 5001
+    expose: ["5001"]
     depends_on:
+      backend:
+        condition: service_healthy
       database:
         condition: service_healthy
       redis:
         condition: service_healthy
-    networks:
-      - app
-      - data
+    networks: [app, data]
 
   database:
     image: postgres:16-alpine
@@ -129,15 +121,13 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-starswap}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       POSTGRES_DB: ${POSTGRES_DB:-starswap}
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
+    volumes: [postgres_data:/var/lib/postgresql/data]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-starswap} -d ${POSTGRES_DB:-starswap}"]
       interval: 10s
       timeout: 5s
       retries: 5
-    networks:
-      - data
+    networks: [data]
 
   redis:
     image: redis:7-alpine
@@ -146,15 +136,13 @@ services:
     cpus: 0.5
     logging: *default-logging
     command: ["redis-server", "--appendonly", "yes", "--appendfsync", "everysec", "--maxmemory", "192mb", "--maxmemory-policy", "volatile-lru"]
-    volumes:
-      - redis_data:/data
+    volumes: [redis_data:/data]
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 10s
       timeout: 5s
       retries: 5
-    networks:
-      - data
+    networks: [data]
 
 volumes:
   postgres_data:

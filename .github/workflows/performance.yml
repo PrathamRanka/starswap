@@ -1,0 +1,36 @@
+name: Performance smoke test
+
+on:
+  workflow_dispatch:
+    inputs:
+      base_url:
+        description: Staging URL to test
+        required: true
+        type: string
+      rate:
+        description: Requests per second
+        required: false
+        default: '5'
+        type: string
+      duration:
+        description: Test duration
+        required: false
+        default: '60s'
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  k6:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Run k6 smoke benchmark
+        uses: grafana/k6-action@v0.3.1
+        with:
+          filename: ops/performance/k6-smoke.js
+        env:
+          BASE_URL: ${{ inputs.base_url }}
+          RATE: ${{ inputs.rate }}
+          DURATION: ${{ inputs.duration }}
