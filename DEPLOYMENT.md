@@ -14,7 +14,7 @@ Start with the [AWS EC2 / Oracle Cloud deployment guide](./docs/deployment/aws-e
 | PostgreSQL | `postgres:16-alpine` | Internal data network | Durable data |
 | Redis | `redis:7-alpine` | Internal data network | Sessions, cache, rate limiting |
 
-Only Caddy publishes host ports. The frontend and backend share a single public origin. Caddy forwards `/api/*` and `/health/*` to the backend and all other requests to Next.js. It rewrites the public API prefix to the backend's `/api/v1/*` route prefix. This keeps session cookies first-party.
+Only Caddy publishes host ports. The frontend and backend share a single public origin. Caddy forwards `/api/*`, `/health/*`, and `/metrics` to the backend and all other requests to Next.js. It rewrites the public API prefix to the backend's `/api/v1/*` route prefix. This keeps session cookies first-party.
 
 ## Environment variables
 
@@ -56,7 +56,7 @@ The backend container runs `npm start`, which applies committed Prisma migration
 - `GET /health/live`: liveness only
 - `GET /health/ready`: checks PostgreSQL and Redis and returns 503 if either is unavailable
 
-Docker Compose uses backend readiness and service health checks to sequence startup. Caddy handles public TLS certificates and renewals. Keep ports 80 and 443 reachable for certificate issuance and renewal.
+Docker Compose uses backend readiness and service health checks to sequence startup. It also applies per-container memory/CPU ceilings and rotates JSON logs at 10 MB per file (five files retained). Caddy handles public TLS certificates and renewals. Keep ports 80 and 443 reachable for certificate issuance and renewal.
 
 ## Frontend-only or split deployments
 
