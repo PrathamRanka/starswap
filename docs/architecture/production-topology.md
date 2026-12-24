@@ -5,8 +5,8 @@ StarSwap can run on one Linux virtual machine. The deployment is intentionally p
 ```mermaid
 flowchart TB
   Internet -->|TCP 80/443| Caddy
-  Caddy -->|/api/* and /health/*| Backend[Express API :5000]
-  Caddy -->|Everything else| Frontend[Next.js :3000]
+  Caddy -->|/api/* rewritten to /api/v1/*; /health/*| Backend[Express API :5000]
+  Caddy -->|Pages and assets| Frontend[Next.js :3000]
   Backend -->|Private Docker network| PostgreSQL[(PostgreSQL)]
   Backend -->|Private Docker network| Redis[(Redis)]
   Backend <-->|HTTPS outbound| GitHub[GitHub OAuth / REST API]
@@ -18,7 +18,8 @@ flowchart TB
 - Frontend and backend expose ports only to Docker networks.
 - PostgreSQL and Redis have no host-published ports and are reachable only on the internal data network.
 - Caddy terminates TLS and forwards traffic to the application containers.
-- The browser uses one origin. Caddy routes `/api/*` and `/health/*` directly to Express, so the session cookie remains first-party.
+- The browser uses one origin. Caddy rewrites public `/api/*` requests to the backend's versioned `/api/v1/*` routes and sends `/health/*` directly to Express. This keeps session cookies first-party.
+- The GitHub OAuth callback URL is the public `/api/auth/github/callback` path. Caddy maps it to the backend's `/api/v1/auth/github/callback` route.
 - The backend uses Redis for sessions and Redis-backed application features, and PostgreSQL for durable application data.
 
 ## Startup and health
