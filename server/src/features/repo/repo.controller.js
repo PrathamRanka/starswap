@@ -75,10 +75,10 @@ export const getFeed = async (req, res, next) => {
     const language = typeof req.query.language === 'string' ? req.query.language.trim().slice(0, 40) : '';
     const cursor = typeof req.query.cursor === 'string' ? req.query.cursor : null;
     const validCursor = sort === 'personalized'
-      ? /^p:(0|[1-9]\\d*)$/.test(cursor || '')
+      ? /^p:(0|[1-9][0-9]*)$/.test(cursor || '')
       : /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(cursor || '');
     if (cursor && !validCursor) {
-      return res.status(400).json({ success: false, error: { code: 'INVALID_CURSOR', message: 'cursor must be a valid repository id.' } });
+      return res.status(400).json({ success: false, error: { code: 'INVALID_CURSOR', message: 'cursor is invalid for the selected feed sort.' } });
     }
     const filters = { language, minStars: minStarsValue, sort };
     const result = await repoService.generateFeed(req.session.userId, cursor, limitValue, filters);
