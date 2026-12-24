@@ -5,6 +5,7 @@ import { calculateLeaderboardScore } from '../../utils/scoring.js'
 import { differenceInDaysUTC } from '../../utils/streak.js'
 import logger from '../../utils/logger.js'
 import { decrypt } from '../../utils/crypto.js'
+import { resolveSwipeReplay } from './swipe.idempotency.js'
 
 const swipeService = {
 
@@ -12,15 +13,8 @@ const swipeService = {
     const existing = await prisma.swipeAction.findUnique({
       where: { userId_repoId: { userId, repoId } }
     });
-    if (existing) {
-      if (existing.type !== type) {
-        throw Object.assign(new Error('This repository already has a different swipe action.'), {
-          statusCode: 409,
-          code: 'SWIPE_CONFLICT'
-        });
-      }
-      return { swipe: existing, replayed: true };
-    }
+    const replay = resolveSwipeReplay(existing, type);
+    if (replay) return replay;
 
     const velocityKey = `swipe:velocity:${userId}`;
     const current = await redis.incr(velocityKey);
@@ -143,13 +137,8 @@ const swipeService = {
         const racedSwipe = await prisma.swipeAction.findUnique({
           where: { userId_repoId: { userId, repoId } }
         });
-        if (racedSwipe?.type === type) return { swipe: racedSwipe, replayed: true };
-        if (racedSwipe) {
-          throw Object.assign(new Error('This repository already has a different swipe action.'), {
-            statusCode: 409,
-            code: 'SWIPE_CONFLICT'
-          });
-        }
+        const racedReplay = resolveSwipeReplay(racedSwipe, type);
+        if (racedReplay) return racedReplay;
       }
       throw error;
     }
