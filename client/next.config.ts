@@ -1,5 +1,11 @@
 import type { NextConfig } from "next";
 
+const backendOrigin =
+  process.env.BACKEND_ORIGIN ||
+  (process.env.NODE_ENV === "production"
+    ? "https://starswap-production.up.railway.app"
+    : "http://localhost:5000");
+
 const nextConfig: NextConfig = {
   images: {
     remotePatterns: [
@@ -13,10 +19,7 @@ const nextConfig: NextConfig = {
     return [
       {
         source: '/api/:path*',
-        destination:
-          process.env.NODE_ENV === 'production'
-            ? 'https://starswap-production.up.railway.app/api/v1/:path*'
-            : 'http://localhost:5000/api/v1/:path*',
+        destination: `${backendOrigin.replace(/\\/$/, '')}/api/v1/:path*`,
       },
     ];
   },
