@@ -75,7 +75,7 @@ npm run build
 npm run test:e2e
 ```
 
-The CI browser suite verifies the public landing page and unauthenticated route behavior. It does not replace authenticated staging tests with real GitHub OAuth credentials.
+The CI browser suite verifies the public landing page, unauthenticated access, a mocked signed-in discovery session, filter requests, a STAR swipe request, and leaderboard rendering. The mocked browser tests validate frontend journeys, not the real GitHub OAuth exchange or production database. Run a staging smoke test with real OAuth credentials before release.
 
 ## PostgreSQL backups
 
