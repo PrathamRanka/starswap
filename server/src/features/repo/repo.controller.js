@@ -14,7 +14,7 @@ export const submitRepo = async (req, res, next) => {
     res.json({ success: true, data: { repositoryId: result.id } });
   } catch (err) {
     if (err.name === 'ZodError') {
-      return res.status(400).json({ success: false, error: { code: 'INVALID_INPUT', message: err.errors[0].message } });
+      return res.status(400).json({ success: false, error: { code: 'INVALID_INPUT', message: err.issues?.[0]?.message || err.errors?.[0]?.message || 'Validation failed.' } });
     }
     if (err.statusCode) {
       return res.status(err.statusCode).json({ success: false, error: { code: 'HTTP_ERROR', message: err.message } });
