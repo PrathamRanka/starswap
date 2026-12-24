@@ -31,12 +31,12 @@ function scoreRepository(repo, preferences, now) {
   const language = normalizedLanguage(repo.language);
   const languageAffinity = language ? (preferences.get(language) ?? 0.35) : 0.2;
   const popularity = Math.log1p(Math.max(0, finite(repo.githubStars))) / Math.log1p(100_000);
-  const activity = Math.max(0, Math.min(1, finite(repo.visibilityScore) / 100));
+  const engagement = Math.log1p(Math.max(0, finite(repo.engagementScore))) / Math.log1p(1_000);
   const ageDays = Math.max(0, (now - new Date(repo.createdAt).getTime()) / 86_400_000);
   const freshness = Number.isFinite(ageDays) ? Math.exp(-ageDays / 180) : 0;
   return languageAffinity * 0.55
     + Math.min(1, popularity) * 0.20
-    + activity * 0.15
+    + Math.min(1, engagement) * 0.15
     + freshness * 0.10;
 }
 
