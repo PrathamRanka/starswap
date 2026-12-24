@@ -1,24 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createOutboxWorker } from './outbox.job.js';
+import { createOutboxWorker } from '../src/jobs/outbox.job.js';
 
 function createDatabase(events) {
   return {
     async $transaction(callback) {
-      return callback({
-        async $queryRawUnsafe() { return events; }
-      });
+      return callback({ async $queryRawUnsafe() { return events; } });
     },
-    outboxEvent: {
-      async updateMany() { return { count: 1 }; }
-    }
+    outboxEvent: { async updateMany() { return { count: 1 }; } }
   };
 }
 
 test('outbox processes a claimed batch with bounded concurrency', async () => {
-  const events = Array.from({ length: 8 }, (_, index) => ({
-    id: `event-${index}`, attempts: 1
-  }));
+  const events = Array.from({ length: 8 }, (_, index) => ({ id: `event-${index}`, attempts: 1 }));
   let active = 0;
   let maxActive = 0;
   const worker = createOutboxWorker({
@@ -46,10 +40,7 @@ test('worker drain waits for active work and rejects new batches', async () => {
   const handlerGate = new Promise((resolve) => { release = resolve; });
   const worker = createOutboxWorker({
     database: createDatabase([{ id: 'event-drain', attempts: 1 }]),
-    handler: async () => {
-      started();
-      await handlerGate;
-    },
+    handler: async () => { started(); await handlerGate; },
     workerId: 'worker-drain'
   });
 

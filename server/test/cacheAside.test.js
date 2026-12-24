@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getOrLoadWithStampedeProtection } from './cacheAside.js';
+import { getOrLoadWithStampedeProtection } from '../src/utils/cacheAside.js';
 
 function createRedis() {
   const values = new Map();
@@ -61,10 +61,7 @@ test('concurrent cache misses share one refresh', async () => {
   const startedPromise = new Promise((resolve) => { started = resolve; });
   const gate = new Promise((resolve) => { release = resolve; });
   const options = {
-    redis,
-    key: 'feed:concurrent',
-    waitMs: 500,
-    pollMs: 5,
+    redis, key: 'feed:concurrent', waitMs: 500, pollMs: 5,
     load: async () => {
       loads += 1;
       started();
@@ -78,7 +75,6 @@ test('concurrent cache misses share one refresh', async () => {
   const second = getOrLoadWithStampedeProtection(options);
   release();
   const [firstResult, secondResult] = await Promise.all([first, second]);
-
   assert.deepEqual(firstResult, [{ id: 'repo-shared' }]);
   assert.deepEqual(secondResult, [{ id: 'repo-shared' }]);
   assert.equal(loads, 1);

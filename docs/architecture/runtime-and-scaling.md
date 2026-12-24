@@ -11,13 +11,19 @@ StarSwap is a modular monolith with independently deployable API and worker proc
 
 The worker starts after the API has completed Prisma migrations in the Compose topology. The metrics port is internal to the application network and is not published on the host.
 
+## Code organization
+
+Feature modules live under `server/src/features/<feature>/`. Routes and controllers form the HTTP boundary, services coordinate business rules, repositories encapsulate Prisma access, and feature-local pure helpers hold deterministic logic. Shared middleware, configuration, validations, jobs, and utilities remain in their dedicated top-level folders.
+
+The frontend uses `client/app/` for routes/layouts, `components/` for UI, `services/` for typed API calls, `store/` for client state, and `types/` for API/domain types. See the [codebase map](codebase-map.md) for module ownership and dependency direction.
+
 ## Patterns in use
 
 | Pattern | Implementation |
 | --- | --- |
 | Modular monolith | Existing feature modules remain cohesive and deploy together. |
 | Repository pattern | Feature repositories encapsulate Prisma query details. |
-| Strategy pattern | Feed ranking resolves trending, popular, and recent orderings through one strategy registry. |
+| Strategy and ranking | Trending, popular, and recent use the ranking strategy registry. Personalized ranking is a separate deterministic scoring pass using recent STAR/SKIP language signals and repository metadata. |
 | Dependency injection | Outbox worker accepts database, handler, worker identity, and clock dependencies for deterministic tests. |
 | Ports/adapters boundary | GitHub API access is isolated behind the GitHub client adapter. |
 | Transactional outbox | The swipe transaction persists the remote GitHub operation for asynchronous delivery. |
@@ -27,6 +33,17 @@ The worker starts after the API has completed Prisma migrations in the Compose t
 | Bulkhead | GitHub API calls have bounded concurrency and a bounded waiting queue. |
 
 Shared helpers are introduced only for repeated semantics. Avoid wrapping simple one-off code in extra abstractions.
+
+## Repository discovery ranking
+
+The authenticated feed supports `trending`, `popular`, `recent`, and `personalized` sort values. Personalized ranking:
+- Uses the user's recent STAR/SKIP history to build language preference signals.
+- Scores candidate repositories using language affinity, GitHub stars, engagement score, and repository age.
+- Applies a language-diversity pass when alternatives are available.
+- Uses a bounded candidate pool and does not call an external LLM or embedding service.
+- Is deterministic for the same candidate/history input and time value.
+
+This is a heuristic recommender, not a trained machine-learning model. The API/service support does not imply a visible selector is already present in the UI. See the [PRD](../product/PRD.md) for current product boundaries.
 
 ## Outbox lifecycle
 

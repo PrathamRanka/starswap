@@ -1,13 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { resolveIdempotencyReplay, resolveSwipeReplay } from './swipe.idempotency.js';
+import { resolveIdempotencyReplay, resolveSwipeReplay } from '../src/features/swipe/swipe.idempotency.js';
 
 test('same idempotency key and payload replays the original swipe', () => {
   const swipe = { id: 'swipe-1', repoId: 'repo-1', type: 'STAR' };
-  assert.deepEqual(resolveIdempotencyReplay(swipe, 'repo-1', 'STAR'), {
-    swipe,
-    replayed: true
-  });
+  assert.deepEqual(resolveIdempotencyReplay(swipe, 'repo-1', 'STAR'), { swipe, replayed: true });
 });
 
 test('reusing an idempotency key for another payload is rejected', () => {

@@ -34,12 +34,12 @@ The local swipe response means the action was accepted and queued. It does not p
 | Query | Meaning |
 | --- | --- |
 | `limit` | 1 to 20, default 10 |
-| `cursor` | Repository cursor returned by the previous page |
+| `cursor` | Cursor returned by the previous page. Cursor format depends on the selected sort mode. |
 | `language` | Exact language match, case-insensitive |
 | `minStars` | Minimum upstream GitHub star count |
-| `sort` | `trending`, `popular`, or `recent` |
+| `sort` | `trending`, `popular`, `recent`, or `personalized` |
 
-Feed cache keys include the selected filters and page size so one filter combination cannot receive another combination's cached response.
+The personalized mode uses a `p:<offset>` cursor and a bounded candidate pool. Other modes use repository-ID cursors. Feed cache keys include selected filters, page size, user, and cursor so one filter combination cannot receive another combination's cached response.
 
 ## Observability
 
