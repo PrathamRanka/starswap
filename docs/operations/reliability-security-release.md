@@ -117,7 +117,7 @@ Keep off-host copies and periodically test restores. Local backups contain datab
 
 ## Container publishing and VM deployment
 
-Pushing a version tag such as `v1.2.0` publishes the backend and frontend images to GHCR. Both images are tagged with the release tag and an immutable `sha-<commit>` tag.
+Pushing a version tag such as `v1.2.0` first reruns backend tests, Prisma validation, frontend lint/build and Playwright browser tests, validates Compose/Caddy and backup scripts, and only then publishes the backend and frontend images to GHCR. Both images are tagged with the release tag and an immutable `sha-<commit>` tag.
 
 The `Deploy VM` workflow can run after a successful image publish when the repository variable `AUTO_DEPLOY=true` is set. Without that variable, automatic deployment is skipped. It can also be started manually. Configure these GitHub Actions repository secrets to enable SSH deployment:
 
