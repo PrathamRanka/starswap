@@ -7,7 +7,7 @@ const repo = (id, language, stars = 100, daysOld = 10) => ({
   id,
   language,
   githubStars: stars,
-  visibilityScore: 50,
+  engagementScore: 10,
   createdAt: new Date(now - daysOld * 86_400_000)
 });
 
