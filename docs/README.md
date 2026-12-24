@@ -9,6 +9,12 @@ This directory contains maintained product, engineering, deployment, operations,
 | Understand product goals and requirements | [Product requirements document](product/PRD.md) |
 | Find code and module ownership | [Codebase map](architecture/codebase-map.md) |
 | Work as a coding agent | [Agent system prompt](ai/agent-system-prompt.md) and repository [AGENTS.md](../AGENTS.md) |
+| Coordinate humans and coding agents | [AI-assisted engineering handbook](ai/README.md) and [human guide](ai/human-guide.md) |
+| Follow agent workflow and role contracts | [Agent workflow](ai/agent-workflow.md), [roles](ai/agent-roles.md), and [contracts](ai/agent-contracts.md) |
+| Delegate tasks and resolve parallel work | [Task delegation](ai/task-delegation.md) and [conflict resolution](ai/conflict-resolution.md) |
+| Review changes safely | [Approval policy](ai/approval-policy.md), [testing playbook](ai/testing-playbook.md), and [handoff format](ai/agent-handoffs.md) |
+| Diagnose incidents or evaluate agent output | [Incident playbook](ai/incident-playbook.md) and [agent evaluation](ai/agent-evaluation.md) |
+| Specify a task or feature | [Task specification](ai/task-spec-template.md) and [feature specification](ai/feature-spec-template.md) |
 | Set up local development | [Development](development.md) |
 | Understand deployed components | [Production architecture](architecture/production-topology.md) |
 | Understand runtime roles, patterns and scaling | [Runtime architecture and scaling](architecture/runtime-and-scaling.md) |
