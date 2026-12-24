@@ -1,0 +1,12 @@
+[Unit]
+Description=StarSwap PostgreSQL backup
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+User=starswap
+Group=docker
+WorkingDirectory=/opt/starswap
+EnvironmentFile=-/etc/starswap/backup.env
+ExecStart=/usr/bin/bash /opt/starswap/ops/backup-postgres.sh
