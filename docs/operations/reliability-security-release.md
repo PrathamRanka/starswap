@@ -91,11 +91,21 @@ Optional environment settings:
 - `RETENTION_DAYS`: local retention, defaults to 14 days.
 - `BACKUP_S3_URI`: optional S3 destination. The script uses AWS CLI and server-side AES256 encryption for uploads.
 
-Example daily cron entry (run as the deployment user with Docker access and AWS credentials configured):
+For an automatic daily schedule on an Ubuntu VM, install the supplied systemd service and timer. The service assumes the repository is at `/opt/starswap` and the deployment account is `ubuntu`. Adjust those two values in `ops/starswap-backup.service` if your VM differs.
 
-```cron
-0 2 * * * cd /opt/starswap && BACKUP_S3_URI=s3://YOUR_BUCKET/starswap bash ops/backup-postgres.sh >> /var/log/starswap-backup.log 2>&1
+```bash
+sudo mkdir -p /etc/starswap
+sudo install -m 600 ops/backup.env.example /etc/starswap/backup.env
+# Edit /etc/starswap/backup.env and set BACKUP_S3_URI if off-host upload is wanted.
+sudo cp ops/starswap-backup.service ops/starswap-backup.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now starswap-backup.timer
+sudo systemctl start starswap-backup.service
+systemctl list-timers starswap-backup.timer
+sudo journalctl -u starswap-backup.service --no-pager -n 100
 ```
+
+The Ubuntu deployment user must be able to run Docker Compose and write to the backup directory. Grant the VM an IAM role with narrowly scoped S3 write access rather than storing long-lived AWS keys where possible. Configure an S3 lifecycle rule for remote retention because local retention does not delete remote objects.
 
 Restore requires an explicit typed confirmation:
 
