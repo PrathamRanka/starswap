@@ -23,7 +23,7 @@ const sessionConfig = session({
   saveUninitialized: false,
   rolling: true,
   proxy: isProduction,
-  genid: randomUUID,
+  genid: () => randomUUID(),
   cookie: {
     httpOnly: true,
     secure: isProduction,
