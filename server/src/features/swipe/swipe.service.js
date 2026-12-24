@@ -134,6 +134,7 @@ const swipeService = {
         await tx.outboxEvent.create({
           data: {
             type: 'GITHUB_STAR',
+            dedupeKey: `github-star:${swipe.id}`,
             payload: { userId, repoFullName: targetRepo.fullName },
             status: 'PENDING'
           }
