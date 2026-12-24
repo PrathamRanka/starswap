@@ -7,13 +7,14 @@ const backendOrigin =
     : "http://localhost:5000");
 
 const nextConfig: NextConfig = {
+  output: "standalone",
   images: {
     remotePatterns: [{ protocol: "https", hostname: "avatars.githubusercontent.com" }],
   },
   async rewrites() {
     return [{
       source: "/api/:path*",
-      destination: `${backendOrigin.replace(/\/$/, '')}/api/v1/:path*`,
+      destination: `${backendOrigin.replace(/\/$/, "")}/api/v1/:path*`,
     }];
   },
 };

@@ -1,0 +1,22 @@
+# Local environment files
+.env
+.env.*
+!.env.example
+server/.env
+client/.env.local
+
+# Dependencies and generated output
+node_modules/
+**/node_modules/
+.next/
+**/.next/
+out/
+dist/
+coverage/
+*.log
+
+# Local backups and editor files
+backups/
+.DS_Store
+.vscode/
+.idea/

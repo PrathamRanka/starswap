@@ -1,44 +1,67 @@
-# Deployment
+# Deployment reference
 
-## Backend
+StarSwap supports a self-hosted single-VM deployment using Docker Compose. The same stack runs on AWS EC2, Oracle Cloud Infrastructure Compute, or another Linux VM.
 
-Deploy the `server` directory using the included `Dockerfile`, or run it directly with Node.js 20+.
+Start with the [AWS EC2 / Oracle Cloud deployment guide](./docs/deployment/aws-ec2-oracle-cloud.md). This file is the reference for configuration and runtime behavior.
 
-Required environment variables:
+## Services
 
-- `DATABASE_URL`: PostgreSQL connection string used by Prisma.
-- `REDIS_URL`: Redis connection string. Use `rediss://` when the provider requires TLS.
-- `SESSION_SECRET`: Long, random secret used to sign session cookies.
-- `FRONTEND_URL`: Primary frontend origin, for example `https://starswap.vercel.app`.
-- `FRONTEND_URLS` (optional): Comma-separated exact list of allowed browser origins. When set, this replaces `FRONTEND_URL` as the CORS allowlist.
+| Service | Container | Exposure | Purpose |
+| --- | --- | --- | --- |
+| Caddy | `caddy:2-alpine` | Public 80/443 | HTTPS, reverse proxy |
+| Frontend | Next.js standalone | Docker network only | Browser UI |
+| Backend | Express / Node.js | Docker network only | API, sessions, scheduled jobs |
+| PostgreSQL | `postgres:16-alpine` | Internal data network | Durable data |
+| Redis | `redis:7-alpine` | Internal data network | Sessions, cache, rate limiting |
 
-Optional:
+Only Caddy publishes host ports. The frontend and backend share a single public origin. Caddy forwards `/api/*` and `/health/*` to the backend and all other requests to Next.js. It rewrites the public API prefix to the backend's `/api/v1/*` route prefix. This keeps session cookies first-party.
 
-- `PORT`: HTTP port. Defaults to `5000`.
-- `NODE_ENV`: Set to `production` in production.
+## Environment variables
 
-The production start command is `npm start`. It applies committed Prisma migrations with `prisma migrate deploy` before starting the API. Do not use `prisma migrate dev` in production.
+All deployment variables are configured in the root `.env` file. Start from `.env.example`.
 
-## Frontend
+| Variable | Required | Description |
+| --- | --- | --- |
+| `APP_DOMAIN` | Yes | Public hostname, without scheme. Use `:80` for local HTTP. |
+| `FRONTEND_URL` | Yes | Exact browser origin allowed by backend CORS |
+| `FRONTEND_URLS` | No | Comma-separated additional origins; when set it replaces `FRONTEND_URL` as the CORS allowlist |
+| `BACKEND_ORIGIN` | No | Frontend rewrite destination, baked into the Next.js image at build time. Defaults to the internal Compose backend URL. |
+| `GITHUB_CLIENT_ID` | Yes | GitHub OAuth application client ID |
+| `GITHUB_CLIENT_SECRET` | Yes | GitHub OAuth application client secret |
+| `GITHUB_CALLBACK_URL` | Yes | Public OAuth callback URL, same origin as the frontend |
+| `GITHUB_TOKEN` | No | Optional token for higher GitHub REST API limits |
+| `SESSION_SECRET` | Yes | Long, random session signing secret |
+| `POSTGRES_USER` | No | Database user; defaults to `starswap` |
+| `POSTGRES_PASSWORD` | Yes | Strong database password |
+| `POSTGRES_DB` | No | Database name; defaults to `starswap` |
 
-Set `BACKEND_ORIGIN` to the backend's origin, without an `/api/v1` suffix. For example:
+The compose file injects internal service URLs for PostgreSQL and Redis. Do not set those services to public IP addresses. For managed external services, change the backend `DATABASE_URL` and `REDIS_URL` environment configuration and review firewall/TLS settings before deployment.
 
-```env
-BACKEND_ORIGIN=https://your-api.example.com
+## Build and startup
+
+```bash
+docker compose config
+docker compose up --build -d
+docker compose ps
 ```
 
-The Next.js rewrite forwards `/api/*` requests to `BACKEND_ORIGIN/api/v1/*`. If the variable is omitted, production currently falls back to the existing Railway deployment URL and development uses `http://localhost:5000`.
+The backend container runs `npm start`, which applies committed Prisma migrations using `prisma migrate deploy` before launching the API. Do not use `prisma db push` or `prisma migrate dev` in production.
 
 ## Health checks
 
-- `GET /health/live`: process liveness check.
-- `GET /health/ready`: checks PostgreSQL and Redis and returns HTTP 503 if either dependency is unavailable.
+- `GET /health/live`: liveness only
+- `GET /health/ready`: checks PostgreSQL and Redis and returns 503 if either is unavailable
 
-The Docker image health check uses the liveness endpoint. Configure your hosting provider's readiness probe to use `/health/ready` if it supports separate probes.
+Docker Compose uses backend readiness and service health checks to sequence startup. Caddy handles public TLS certificates and renewals. Keep ports 80 and 443 reachable for certificate issuance and renewal.
 
-## Security and operations
+## Frontend-only or split deployments
 
-- Never print database or Redis connection strings to application logs.
-- Keep `SESSION_SECRET` and all provider credentials in the hosting provider's secret manager.
-- Configure the host to send SIGTERM during shutdown. The server stops accepting requests and closes Prisma and Redis connections.
-- The CORS allowlist is exact-match only. Add every production frontend origin explicitly.
+The Next.js configuration supports `BACKEND_ORIGIN` for a deployment where Next.js rewrites `/api/*` to a separately hosted backend. Set it as a Docker build argument or in the root `.env` before rebuilding the frontend image. The default self-hosted Compose topology does not require a browser-visible backend hostname. If you split frontend and backend across different public sites, revisit cookie `SameSite` / `Secure` settings, CORS, OAuth callback behavior, and trusted proxy configuration before going live.
+
+## CI and release checks
+
+GitHub Actions validates Prisma, generates the Prisma client, runs frontend lint/build, validates Compose and Caddy configuration, and builds the backend and frontend Docker images. CI does not provision cloud resources or verify external OAuth credentials, DNS, firewall rules, managed database connectivity, or live TLS issuance.
+
+## Operations
+
+See the [operations runbook](./docs/operations/runbook.md) for backups, restore, upgrades, and security checks. See [production topology](./docs/architecture/production-topology.md) for network boundaries and scaling notes.
