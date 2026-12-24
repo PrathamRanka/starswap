@@ -3,11 +3,20 @@ import redis from '../../config/redis.js'
 import swipeRepository from './swipe.repository.js'
 import { calculateLeaderboardScore } from '../../utils/scoring.js'
 import { differenceInDaysUTC } from '../../utils/streak.js'
-import { decrypt } from '../../utils/crypto.js'
+import logger from '../../utils/logger.js'
 
 const swipeService = {
 
   async processSwipe(userId, repoId, type, ipAddress, userAgent) {
+    const existing = await prisma.swipeAction.findUnique({
+      where: { userId_repoId: { userId, repoId } }
+    });
+    if (existing) {
+      if (existing.type !== type) {
+        throw Object.assign(new Error('This repository already has a different swipe action.'), { statusCode: 409, code: 'SWIPE_CONFLICT' });
+      }
+      return { swipe: existing, replayed: true };
+    }
 
     const velocityKey = `swipe:velocity:${userId}`
     const current = await redis.incr(velocityKey)
@@ -20,7 +29,9 @@ const swipeService = {
       throw new Error('Swipe rate limit exceeded')
     }
 
-    const result = await prisma.$transaction(async (tx) => {
+    let result;
+    try {
+      result = await prisma.$transaction(async (tx) => {
       if (current > 20) {
         // Atomic multiply to avoid read-modify-write race conditions
         await tx.user.update({
@@ -70,8 +81,7 @@ const swipeService = {
       const user = await tx.user.findUnique({
         where: { id: userId },
         include: { 
-          activityStreak: true,
-          accounts: { where: { provider: 'github' } }
+          activityStreak: true
         }
       })
 
@@ -166,13 +176,30 @@ const swipeService = {
         data: { leaderboardScore: newScore }
       })
 
-      return { 
-        swipe, 
-        newScore, 
-        githubAccount: user.accounts?.[0], 
-        targetRepo 
+      if (type === 'STAR') {
+        await tx.outboxEvent.create({
+          data: {
+            type: 'GITHUB_STAR',
+            payload: { userId, repoFullName: targetRepo.fullName },
+            status: 'PENDING'
+          }
+        });
       }
-    })
+
+      return { swipe, newScore, targetRepo };
+      }, { timeout: 15000 });
+    } catch (error) {
+      if (error.code === 'P2002') {
+        const racedSwipe = await prisma.swipeAction.findUnique({
+          where: { userId_repoId: { userId, repoId } }
+        });
+        if (racedSwipe?.type === type) return { swipe: racedSwipe, replayed: true };
+        if (racedSwipe) {
+          throw Object.assign(new Error('This repository already has a different swipe action.'), { statusCode: 409, code: 'SWIPE_CONFLICT' });
+        }
+      }
+      throw error;
+    }
 
     if (type === 'STAR') {
       await redis.zAdd('leaderboard', {
@@ -180,40 +207,10 @@ const swipeService = {
         value: userId
       })
 
-      // Official GitHub Star Sync
-      const token = result.githubAccount?.accessToken;
-      const fullName = result.targetRepo?.fullName;
+      // GitHub's remote star mutation is handled by the durable outbox worker.
+      // The local swipe commits immediately; transient GitHub failures are retried.
+      logger.info('Queued GitHub star synchronization', { userId, repoId });
 
-      if (!token) {
-        console.error('[GitHubSync] No access token found for user', userId);
-      } else if (!fullName) {
-        console.error('[GitHubSync] No fullName on targetRepo', repoId);
-      } else {
-        try {
-          const rawToken = decrypt(token);
-          if (!rawToken) {
-            console.error('[GitHubSync] Token decryption returned null — user must re-login to refresh token');
-          } else {
-            const res = await fetch(`https://api.github.com/user/starred/${fullName}`, {
-              method: 'PUT',
-              headers: {
-                'Authorization': `Bearer ${rawToken}`,
-                'Accept': 'application/vnd.github.v3+json',
-                'User-Agent': 'StarSwap-App',
-                'Content-Length': '0'
-              }
-            });
-            if (res.ok || res.status === 204) {
-              console.log(`[GitHubSync] Successfully starred ${fullName} for user ${userId}`);
-            } else {
-              const body = await res.text();
-              console.error(`[GitHubSync] GitHub API returned ${res.status} for ${fullName}:`, body);
-            }
-          }
-        } catch (err) {
-          console.error('[GitHubSync] Unexpected error:', err.message);
-        }
-      }
     }
 
     return result
