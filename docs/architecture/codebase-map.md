@@ -56,7 +56,7 @@ A feature folder may contain:
 - `*.controller.js`: HTTP boundary, input parsing, status and response mapping.
 - `*.service.js`: business workflow and orchestration.
 - `*.repository.js`: Prisma query and persistence boundary.
-- Pure helper modules and focused tests when they are specific to that feature.
+- Pure helper modules that are specific to that feature. Put their tests in `server/test/`.
 
 Not every feature needs every file. Do not create empty layers just to satisfy a template. Keep shared cross-feature behavior in the existing middleware/config/jobs/utils/validations areas.
 
