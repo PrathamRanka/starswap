@@ -69,70 +69,107 @@ const retryDelaySeconds = (error, attempts) => {
   return Math.min(3600, 5 * (2 ** Math.min(attempts, 10)));
 };
 
+const MAX_CONCURRENCY = Math.max(1, Math.min(5, Number(process.env.OUTBOX_CONCURRENCY) || 3));
+
 export function createOutboxWorker({ database = prisma, handler = processEvent, workerId = randomUUID(), clock = () => new Date() } = {}) {
-  let running = false;
+  let activeBatch = null;
+  let stopping = false;
+
+  async function processClaimedEvent(event) {
+    const started = Date.now();
+    let leaseLost = false;
+    let renewing = false;
+    const heartbeat = setInterval(async () => {
+      if (renewing || leaseLost) return;
+      renewing = true;
+      try {
+        const result = await database.outboxEvent.updateMany({
+          where: { id: event.id, status: 'PROCESSING', lockedBy: workerId },
+          data: { leaseUntil: new Date(clock().getTime() + LEASE_MS) }
+        });
+        leaseLost = result.count !== 1;
+      } catch (error) {
+        leaseLost = true;
+        logger.error('Outbox lease heartbeat failed', { eventId: event.id, error: error.message });
+      } finally {
+        renewing = false;
+      }
+    }, HEARTBEAT_MS);
+    heartbeat.unref?.();
+
+    try {
+      await handler(event);
+      if (leaseLost) return false;
+      const result = await database.outboxEvent.updateMany({
+        where: { id: event.id, status: 'PROCESSING', lockedBy: workerId },
+        data: { status: 'COMPLETED', lockedBy: null, leaseUntil: null, lastError: null }
+      });
+      if (result.count !== 1) return false;
+      incrementMetric('starswap_outbox_events_total', { outcome: 'completed' });
+      return true;
+    } catch (error) {
+      if (leaseLost) return false;
+      const deadLettered = Boolean(error.permanent) || event.attempts >= MAX_ATTEMPTS;
+      const result = await database.outboxEvent.updateMany({
+        where: { id: event.id, status: 'PROCESSING', lockedBy: workerId },
+        data: {
+          status: deadLettered ? 'FAILED' : 'PENDING',
+          lockedBy: null,
+          leaseUntil: null,
+          nextRunAt: new Date(clock().getTime() + retryDelaySeconds(error, event.attempts) * 1000),
+          lastError: String(error.message || error).slice(0, 500)
+        }
+      });
+      if (result.count === 1) {
+        incrementMetric('starswap_outbox_events_total', { outcome: deadLettered ? 'dead_lettered' : 'retry' });
+        logger.warn('Outbox event processing failed', {
+          eventId: event.id, attempts: event.attempts, deadLettered, error: error.message
+        });
+      }
+      return false;
+    } finally {
+      clearInterval(heartbeat);
+      observeMetric('starswap_outbox_event_duration_ms', {}, Date.now() - started);
+    }
+  }
+
+  async function runBatch() {
+    let processed = 0;
+    try {
+      const events = await claimBatch(database, workerId, clock());
+      let nextIndex = 0;
+      const runners = Array.from({ length: Math.min(MAX_CONCURRENCY, events.length) }, async () => {
+        while (true) {
+          const index = nextIndex++;
+          if (index >= events.length) return;
+          if (await processClaimedEvent(events[index])) processed += 1;
+        }
+      });
+      await Promise.all(runners);
+      return { skipped: false, processed, claimed: events.length, concurrency: MAX_CONCURRENCY };
+    } catch (error) {
+      logger.error('Outbox worker batch failed', { error: error.message });
+      return { skipped: false, processed, error };
+    }
+  }
+
   return {
     async processBatch() {
-      if (running) return { skipped: true, processed: 0 };
-      running = true;
-      let processed = 0;
+      if (stopping) return { skipped: true, processed: 0, reason: 'stopping' };
+      if (activeBatch) return { skipped: true, processed: 0, reason: 'already-running' };
+      const batch = runBatch();
+      activeBatch = batch;
       try {
-        const events = await claimBatch(database, workerId, clock());
-        for (const event of events) {
-          const started = Date.now();
-          let leaseLost = false;
-          let renewing = false;
-          const heartbeat = setInterval(async () => {
-            if (renewing || leaseLost) return;
-            renewing = true;
-            try {
-              const result = await database.outboxEvent.updateMany({
-                where: { id: event.id, status: 'PROCESSING', lockedBy: workerId },
-                data: { leaseUntil: new Date(clock().getTime() + LEASE_MS) }
-              });
-              leaseLost = result.count !== 1;
-            } catch (error) {
-              leaseLost = true;
-              logger.error('Outbox lease heartbeat failed', { eventId: event.id, error: error.message });
-            } finally { renewing = false; }
-          }, HEARTBEAT_MS);
-          heartbeat.unref?.();
-          try {
-            await handler(event);
-            if (leaseLost) continue;
-            const result = await database.outboxEvent.updateMany({
-              where: { id: event.id, status: 'PROCESSING', lockedBy: workerId },
-              data: { status: 'COMPLETED', lockedBy: null, leaseUntil: null, lastError: null }
-            });
-            if (result.count === 1) {
-              processed += 1;
-              incrementMetric('starswap_outbox_events_total', { outcome: 'completed' });
-            }
-          } catch (error) {
-            if (leaseLost) continue;
-            const deadLettered = Boolean(error.permanent) || event.attempts >= MAX_ATTEMPTS;
-            const result = await database.outboxEvent.updateMany({
-              where: { id: event.id, status: 'PROCESSING', lockedBy: workerId },
-              data: {
-                status: deadLettered ? 'FAILED' : 'PENDING', lockedBy: null, leaseUntil: null,
-                nextRunAt: new Date(clock().getTime() + retryDelaySeconds(error, event.attempts) * 1000),
-                lastError: String(error.message || error).slice(0, 500)
-              }
-            });
-            if (result.count === 1) {
-              incrementMetric('starswap_outbox_events_total', { outcome: deadLettered ? 'dead_lettered' : 'retry' });
-              logger.warn('Outbox event processing failed', { eventId: event.id, attempts: event.attempts, deadLettered, error: error.message });
-            }
-          } finally {
-            clearInterval(heartbeat);
-            observeMetric('starswap_outbox_event_duration_ms', {}, Date.now() - started);
-          }
-        }
-        return { skipped: false, processed, claimed: events.length };
-      } catch (error) {
-        logger.error('Outbox worker batch failed', { error: error.message });
-        return { skipped: false, processed, error };
-      } finally { running = false; }
+        return await batch;
+      } finally {
+        if (activeBatch === batch) activeBatch = null;
+      }
+    },
+    stopAccepting() {
+      stopping = true;
+    },
+    async waitForIdle() {
+      if (activeBatch) await activeBatch;
     }
   };
 }
@@ -170,8 +207,25 @@ export async function replayFailedOutboxEvents(ids = []) {
   });
 }
 
+let outboxTasks = [];
+let cleanupPromise = null;
+
 export default function startOutboxWorker() {
-  cron.schedule('*/5 * * * * *', () => void processOutboxBatch(), { noOverlap: true });
-  cron.schedule('0 3 * * *', () => void cleanupCompletedEvents(), { noOverlap: true });
-  logger.info('Outbox worker scheduled', { batchSize: BATCH_SIZE, leaseMs: LEASE_MS });
+  outboxTasks = [
+    cron.schedule('*/5 * * * * *', () => void processOutboxBatch(), { noOverlap: true }),
+    cron.schedule('0 3 * * *', () => {
+      cleanupPromise = cleanupCompletedEvents().finally(() => { cleanupPromise = null; });
+    }, { noOverlap: true })
+  ];
+  logger.info('Outbox worker scheduled', {
+    batchSize: BATCH_SIZE,
+    concurrency: MAX_CONCURRENCY,
+    leaseMs: LEASE_MS
+  });
+}
+
+export async function stopOutboxWorker() {
+  for (const task of outboxTasks) task.stop();
+  worker.stopAccepting();
+  await Promise.allSettled([worker.waitForIdle(), cleanupPromise].filter(Boolean));
 }

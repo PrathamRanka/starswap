@@ -8,7 +8,7 @@ import { renderRuntimeMetrics } from './utils/metrics.js';
 import startGithubSyncJob from './jobs/githubSync.job.js';
 import startAbuseMonitorJob from './jobs/abuseMonitor.job.js';
 import startLeaderboardRecalcJob from './jobs/leaderboardRecalc.job.js';
-import startOutboxWorker from './jobs/outbox.job.js';
+import startOutboxWorker, { stopOutboxWorker } from './jobs/outbox.job.js';
 import startStaleSwipeSyncJob from './jobs/staleSwipeSync.job.js';
 
 startGithubSyncJob();
@@ -35,6 +35,7 @@ async function shutdown(signal) {
   const forceExit = setTimeout(() => { logger.error('Worker graceful shutdown timed out'); process.exit(1); }, 15_000);
   forceExit.unref();
   await new Promise((resolve) => metricsServer.close(resolve));
+  await stopOutboxWorker();
   await Promise.allSettled([prisma.$disconnect(), redisClient.isOpen ? redisClient.quit() : Promise.resolve()]);
   clearTimeout(forceExit);
   process.exit(0);

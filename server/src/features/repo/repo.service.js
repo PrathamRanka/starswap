@@ -3,6 +3,7 @@ import authRepository from '../auth/auth.repository.js';
 import githubClient from '../../utils/githubClient.js';
 import redis from '../../config/redis.js';
 import prisma from '../../config/prisma.js';
+import { getOrLoadWithStampedeProtection } from '../../utils/cacheAside.js';
 
 class CustomError extends Error {
   constructor(message, statusCode) {
@@ -177,35 +178,16 @@ const repoService = {
     }
     const cacheKey = `feed:cache:${cacheVersion}:${userCacheVersion}:${userId}:${cursorId || 'start'}:${filterKey}`;
     
-    let repos = null;
-    let cachedFeed = null;
-    
-    try {
-      cachedFeed = await redis.get(cacheKey);
-    } catch (redisErr) {
-      console.warn(`[Redis Fallback] Failed to GET cache for ${cacheKey}`, redisErr.message);
-    }
-
-    if (cachedFeed) {
-      try {
-        repos = JSON.parse(cachedFeed);
-      } catch (e) {
-        console.warn(`[Redis Fallback] Failed to parse cached payload`, e.message);
-      }
-    } 
-    
-    if (!repos) {
-      repos = await repoRepository.getFeed(userId, limit, null, cursorId, filters);
-      if (repos && repos.length > 0) {
-        try {
-          await redis.set(cacheKey, JSON.stringify(repos), { EX: 60 });
-        } catch (redisErr) {
-          console.warn(`[Redis Fallback] Failed to SET cache for ${cacheKey}`, redisErr.message);
-        }
-      } else {
-        repos = [];
-      }
-    }
+    const repos = await getOrLoadWithStampedeProtection({
+      redis,
+      key: cacheKey,
+      ttlSeconds: 60,
+      ttlJitterSeconds: 15,
+      lockTtlMs: 5_000,
+      waitMs: 150,
+      pollMs: 25,
+      load: () => repoRepository.getFeed(userId, limit, null, cursorId, filters)
+    });
 
     // Preserve the repository query order so trending/popular/recent sort modes
     // remain meaningful across pages.
