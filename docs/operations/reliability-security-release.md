@@ -43,16 +43,20 @@ Feed cache keys include the selected filters and page size so one filter combina
 
 ## Observability
 
-Every response receives an `X-Request-Id` header. Safe caller-supplied IDs are preserved; invalid IDs are replaced. Logs are JSON objects with timestamps and contextual fields. Internal error details are logged, while HTTP 5xx responses return a generic message and request ID.
+Every response receives `X-Request-Id` and `X-Trace-Id` headers. Safe caller-supplied request IDs are preserved; invalid IDs are replaced. Structured logs carry request context and operational fields. The trace context is propagated within the Node.js process, but StarSwap does not currently export OpenTelemetry spans to a collector.
 
-The Prometheus endpoint is:
+The API Prometheus endpoint is:
 
 ```text
 GET /metrics
 Authorization: Bearer <METRICS_TOKEN>
 ```
 
-Set a long random `METRICS_TOKEN` to enable it. If the token is unset, the endpoint returns 404. Metrics currently include request counts and duration count/sum by method, normalized route and status. Do not expose this endpoint publicly without its bearer token.
+Set a long random `METRICS_TOKEN` to enable it. If the token is unset, the endpoint returns 404. API metrics include response totals by method, normalized route and status, plus request-duration histograms with cumulative buckets, sum and count. Process memory and uptime gauges are exported by both API and worker processes.
+
+The worker exposes its own `/metrics` endpoint on internal port 5001. It includes outbox outcomes and state counts, scheduled-job lease outcomes and durations. This endpoint has no bearer-token middleware and must remain private on the application network. Do not publish port 5001 or proxy it through Caddy.
+
+See [monitoring setup and starter SLOs](../../ops/monitoring/README.md) for Prometheus scrape configuration, alert examples, metric families, and initial thresholds. Those thresholds are operational starting points, not evidence of achieved production SLOs.
 
 ## Automated tests
 
