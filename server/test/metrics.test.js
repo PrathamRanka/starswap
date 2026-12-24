@@ -15,11 +15,11 @@ test('renders counters with escaped labels and cumulative histogram buckets', ()
   observeMetric('starswap_test_duration_ms', { route: '/items/:id' }, 12, [5, 10]);
   const output = renderRuntimeMetrics();
   assert.match(output, /# TYPE starswap_test_requests_total counter/);
-  assert.match(output, /starswap_test_requests_total\{route="\/items/:id",result="ok"\} 2/);
-  assert.match(output, /starswap_test_duration_ms_bucket\{route="\/items/:id",le="5"\} 0/);
-  assert.match(output, /starswap_test_duration_ms_bucket\{route="\/items/:id",le="10"\} 1/);
-  assert.match(output, /starswap_test_duration_ms_bucket\{route="\/items/:id",le="\+Inf"\} 2/);
-  assert.match(output, /starswap_test_duration_ms_count\{route="\/items/:id"\} 2/);
+  assert.match(output, /starswap_test_requests_total\{route="\/items\/:id",result="ok"\} 2/);
+  assert.match(output, /starswap_test_duration_ms_bucket\{route="\/items\/:id",le="5"\} 0/);
+  assert.match(output, /starswap_test_duration_ms_bucket\{route="\/items\/:id",le="10"\} 1/);
+  assert.match(output, /starswap_test_duration_ms_bucket\{route="\/items\/:id",le="\+Inf"\} 2/);
+  assert.match(output, /starswap_test_duration_ms_count\{route="\/items\/:id"\} 2/);
   assert.match(output, /starswap_process_resident_memory_bytes/);
 });
 
