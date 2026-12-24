@@ -8,20 +8,13 @@ const backendOrigin =
 
 const nextConfig: NextConfig = {
   images: {
-    remotePatterns: [
-      {
-        protocol: 'https',
-        hostname: 'avatars.githubusercontent.com',
-      },
-    ],
+    remotePatterns: [{ protocol: "https", hostname: "avatars.githubusercontent.com" }],
   },
   async rewrites() {
-    return [
-      {
-        source: '/api/:path*',
-        destination: `${backendOrigin.replace(/\/$/, '')}/api/v1/:path*`,
-      },
-    ];
+    return [{
+      source: "/api/:path*",
+      destination: `${backendOrigin.replace(/\/$/, '')}/api/v1/:path*`,
+    }];
   },
 };
 
