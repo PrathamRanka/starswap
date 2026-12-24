@@ -60,10 +60,22 @@ export const syncRepo = async (req, res, next) => {
 
 export const getFeed = async (req, res, next) => {
   try {
-    const limit = parseInt(req.query.limit) || 10;
-    const cursor = req.query.cursor || null;
-
-    const result = await repoService.generateFeed(req.session.userId, cursor, Math.min(limit, 20));
+    const limitValue = Number(req.query.limit ?? 10);
+    const minStarsValue = Number(req.query.minStars ?? 0);
+    if (!Number.isInteger(limitValue) || limitValue < 1 || limitValue > 20) {
+      return res.status(400).json({ success: false, error: { code: 'INVALID_LIMIT', message: 'limit must be an integer between 1 and 20.' } });
+    }
+    if (!Number.isInteger(minStarsValue) || minStarsValue < 0) {
+      return res.status(400).json({ success: false, error: { code: 'INVALID_MIN_STARS', message: 'minStars must be a non-negative integer.' } });
+    }
+    const sort = req.query.sort || 'trending';
+    if (!['trending', 'popular', 'recent'].includes(sort)) {
+      return res.status(400).json({ success: false, error: { code: 'INVALID_SORT', message: 'sort must be trending, popular, or recent.' } });
+    }
+    const language = typeof req.query.language === 'string' ? req.query.language.trim().slice(0, 40) : '';
+    const cursor = typeof req.query.cursor === 'string' ? req.query.cursor : null;
+    const filters = { language, minStars: minStarsValue, sort };
+    const result = await repoService.generateFeed(req.session.userId, cursor, limitValue, filters);
 
     res.json({
       success: true,
