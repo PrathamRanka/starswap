@@ -51,9 +51,7 @@ async function claimBatch(database, workerId, now) {
        SELECT "id" FROM "OutboxEvent"
        WHERE ("status" = 'PENDING' AND "nextRunAt" <= $1)
           OR ("status" = 'PROCESSING' AND "leaseUntil" <= $1)
-       ORDER BY "createdAt" ASC
-       LIMIT $2
-       FOR UPDATE SKIP LOCKED
+       ORDER BY "createdAt" ASC LIMIT $2 FOR UPDATE SKIP LOCKED
      )
      UPDATE "OutboxEvent" AS event
      SET "status" = 'PROCESSING', "lockedBy" = $3,
@@ -116,17 +114,14 @@ export function createOutboxWorker({ database = prisma, handler = processEvent, 
             const result = await database.outboxEvent.updateMany({
               where: { id: event.id, status: 'PROCESSING', lockedBy: workerId },
               data: {
-                status: deadLettered ? 'FAILED' : 'PENDING',
-                lockedBy: null, leaseUntil: null,
+                status: deadLettered ? 'FAILED' : 'PENDING', lockedBy: null, leaseUntil: null,
                 nextRunAt: new Date(clock().getTime() + retryDelaySeconds(error, event.attempts) * 1000),
                 lastError: String(error.message || error).slice(0, 500)
               }
             });
             if (result.count === 1) {
               incrementMetric('starswap_outbox_events_total', { outcome: deadLettered ? 'dead_lettered' : 'retry' });
-              logger.warn('Outbox event processing failed', {
-                eventId: event.id, attempts: event.attempts, deadLettered, error: error.message
-              });
+              logger.warn('Outbox event processing failed', { eventId: event.id, attempts: event.attempts, deadLettered, error: error.message });
             }
           } finally {
             clearInterval(heartbeat);
@@ -143,20 +138,29 @@ export function createOutboxWorker({ database = prisma, handler = processEvent, 
 }
 
 const worker = createOutboxWorker();
+
+async function updateQueueMetrics() {
+  const counts = await prisma.outboxEvent.groupBy({
+    by: ['status'],
+    _count: { _all: true }
+  });
+  for (const status of ['PENDING', 'PROCESSING', 'FAILED']) {
+    const row = counts.find((entry) => entry.status === status);
+    setGauge('starswap_outbox_events', { status: status.toLowerCase() }, row?._count?._all || 0);
+  }
+}
+
 export async function processOutboxBatch() {
-  await prisma.outboxEvent.deleteMany({
+  const result = await worker.processBatch();
+  await updateQueueMetrics();
+  return result;
+}
+
+async function cleanupCompletedEvents() {
+  const result = await prisma.outboxEvent.deleteMany({
     where: { status: 'COMPLETED', updatedAt: { lt: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000) } }
   });
-  const result = await worker.processBatch();
-  const [pending, processing, failed] = await Promise.all([
-    prisma.outboxEvent.count({ where: { status: 'PENDING' } }),
-    prisma.outboxEvent.count({ where: { status: 'PROCESSING' } }),
-    prisma.outboxEvent.count({ where: { status: 'FAILED' } })
-  ]);
-  setGauge('starswap_outbox_events', { status: 'pending' }, pending);
-  setGauge('starswap_outbox_events', { status: 'processing' }, processing);
-  setGauge('starswap_outbox_events', { status: 'failed' }, failed);
-  return result;
+  logger.info('Outbox retention cleanup completed', { deleted: result.count });
 }
 
 export async function replayFailedOutboxEvents(ids = []) {
@@ -168,5 +172,6 @@ export async function replayFailedOutboxEvents(ids = []) {
 
 export default function startOutboxWorker() {
   cron.schedule('*/5 * * * * *', () => void processOutboxBatch(), { noOverlap: true });
+  cron.schedule('0 3 * * *', () => void cleanupCompletedEvents(), { noOverlap: true });
   logger.info('Outbox worker scheduled', { batchSize: BATCH_SIZE, leaseMs: LEASE_MS });
 }

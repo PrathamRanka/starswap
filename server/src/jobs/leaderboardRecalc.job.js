@@ -1,9 +1,8 @@
-import cron from 'node-cron';
 import prisma from '../config/prisma.js';
 import redis from '../config/redis.js';
 import logger from '../utils/logger.js';
 import { calculateLeaderboardScore, calculateVisibilityScore } from '../utils/scoring.js';
-import { withDistributedLease } from '../utils/distributedLease.js';
+import { scheduleDistributedJob } from './scheduleDistributedJob.js';
 
 const BATCH_SIZE = 250;
 
@@ -52,11 +51,9 @@ async function recalculateRepos() {
 }
 
 export default function startLeaderboardRecalcJob() {
-  cron.schedule('0 * * * *', async () => {
-    await withDistributedLease('job:leaderboard-recalc', async () => {
-      const users = await recalculateUsers();
-      const repos = await recalculateRepos();
-      logger.info('Leaderboard recalculation completed', { users, repos });
-    }, { ttlMs: 30 * 60_000 });
-  }, { noOverlap: true });
+  scheduleDistributedJob('job:leaderboard-recalc', '0 * * * *', async () => {
+    const users = await recalculateUsers();
+    const repos = await recalculateRepos();
+    logger.info('Leaderboard recalculation completed', { users, repos });
+  }, { ttlMs: 30 * 60_000 });
 }

@@ -122,20 +122,19 @@ model ActivityStreak {
 }
 
 model OutboxEvent {
-  id        String   @id @default(uuid())
-  type      String
-  payload   Json
-  status    String   @default("PENDING")
-  attempts  Int      @default(0)
-  nextRunAt DateTime @default(now())
-  lastError String?
-  lockedBy  String?
+  id         String   @id @default(uuid())
+  type       String
+  payload    Json
+  status     String   @default("PENDING")
+  attempts   Int      @default(0)
+  nextRunAt  DateTime @default(now())
+  lastError  String?
+  lockedBy   String?
   leaseUntil DateTime?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
 
   @@index([status, nextRunAt])
-  @@index([status, leaseUntil])
 }
 
 model AbuseLog {
