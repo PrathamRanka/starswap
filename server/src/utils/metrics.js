@@ -51,6 +51,13 @@ export function observeMetric(name, labels = {}, value = 0, buckets = DEFAULT_BU
 }
 
 export function renderRuntimeMetrics() {
+  const memory = process.memoryUsage();
+  setGauge('starswap_process_resident_memory_bytes', {}, memory.rss);
+  setGauge('starswap_process_heap_used_bytes', {}, memory.heapUsed);
+  setGauge('starswap_process_heap_total_bytes', {}, memory.heapTotal);
+  setGauge('starswap_process_external_memory_bytes', {}, memory.external);
+  setGauge('starswap_process_uptime_seconds', {}, process.uptime());
+
   const lines = [];
   const metricTypes = new Map();
   const add = (name, type, line) => {
@@ -76,12 +83,6 @@ export function renderRuntimeMetrics() {
     add(entry.name, 'histogram', `${entry.name}_count${renderLabels(entry.labels)} ${entry.count}`);
   }
 
-  const memory = process.memoryUsage();
-  setGauge('starswap_process_resident_memory_bytes', {}, memory.rss);
-  setGauge('starswap_process_heap_used_bytes', {}, memory.heapUsed);
-  setGauge('starswap_process_heap_total_bytes', {}, memory.heapTotal);
-  setGauge('starswap_process_external_memory_bytes', {}, memory.external);
-  setGauge('starswap_process_uptime_seconds', {}, process.uptime());
   for (const entry of gauges.values()) {
     if (metricTypes.has(entry.name)) continue;
     add(entry.name, 'gauge', `${entry.name}${renderLabels(entry.labels)} ${entry.value}`);
