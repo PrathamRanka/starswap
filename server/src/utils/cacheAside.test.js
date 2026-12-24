@@ -52,3 +52,34 @@ test('Redis failure falls back to the loader', async () => {
   });
   assert.deepEqual(result, ['from-db']);
 });
+
+test('concurrent cache misses share one refresh', async () => {
+  const redis = createRedis();
+  let loads = 0;
+  let release;
+  let started;
+  const startedPromise = new Promise((resolve) => { started = resolve; });
+  const gate = new Promise((resolve) => { release = resolve; });
+  const options = {
+    redis,
+    key: 'feed:concurrent',
+    waitMs: 500,
+    pollMs: 5,
+    load: async () => {
+      loads += 1;
+      started();
+      await gate;
+      return [{ id: 'repo-shared' }];
+    }
+  };
+
+  const first = getOrLoadWithStampedeProtection(options);
+  await startedPromise;
+  const second = getOrLoadWithStampedeProtection(options);
+  release();
+  const [firstResult, secondResult] = await Promise.all([first, second]);
+
+  assert.deepEqual(firstResult, [{ id: 'repo-shared' }]);
+  assert.deepEqual(secondResult, [{ id: 'repo-shared' }]);
+  assert.equal(loads, 1);
+});
