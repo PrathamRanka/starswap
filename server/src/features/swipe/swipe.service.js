@@ -221,11 +221,11 @@ const swipeService = {
           // GitHub returns 404 if the repo is NOT starred by the user
           if (res.status === 404) {
             console.log(`[Reverse Sync] Repo ${swipe.repo.fullName} was unstarred on GitHub. Deleting local swipe...`);
-            await prisma.$transaction(async (tx) => {
+            const removed = await prisma.$transaction(async (tx) => {
               const deleted = await tx.swipeAction.deleteMany({
                 where: { id: swipe.id, type: 'STAR' }
               });
-              if (deleted.count !== 1) return;
+              if (deleted.count !== 1) return false;
 
               await tx.user.updateMany({
                 where: { id: userId, starsGiven: { gt: 0 } },
@@ -235,8 +235,9 @@ const swipeService = {
                 where: { id: swipe.repo.ownerId, starsReceived: { gt: 0 } },
                 data: { starsReceived: { decrement: 1 } }
               });
+              return true;
             });
-            feedChanged = true;
+            if (removed) feedChanged = true;
             // githubStars remains sourced from the scheduled upstream GitHub sync.
           }
         } catch (apiErr) {
