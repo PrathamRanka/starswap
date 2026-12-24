@@ -1,9 +1,10 @@
 const write = (level, message, context = {}) => {
+  const safeContext = typeof context === 'string' ? { stack: context } : (context || {});
   const entry = {
     timestamp: new Date().toISOString(),
     level,
     message: typeof message === 'string' ? message : 'Application event',
-    ...context
+    ...safeContext
   };
   const output = JSON.stringify(entry);
   if (level === 'ERROR') console.error(output);
