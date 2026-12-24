@@ -22,6 +22,28 @@ const repoRepository = {
       include: { owner: { select: { username: true, avatarUrl: true } } },
       orderBy: resolveRankingStrategy(filters.sort)
     });
+  },
+  async getPersonalizedCandidates(userId, filters = {}, take = 500) {
+    return prisma.repo.findMany({
+      where: {
+        isActive: true,
+        ownerId: { not: userId },
+        swipes: { none: { userId } },
+        ...(filters.language ? { language: { equals: filters.language, mode: 'insensitive' } } : {}),
+        ...(Number.isInteger(filters.minStars) && filters.minStars > 0 ? { githubStars: { gte: filters.minStars } } : {})
+      },
+      take,
+      include: { owner: { select: { username: true, avatarUrl: true } } },
+      orderBy: [{ visibilityScore: 'desc' }, { id: 'desc' }]
+    });
+  },
+  async getRecentSwipeHistory(userId, take = 100) {
+    return prisma.swipeAction.findMany({
+      where: { userId, type: { in: ['STAR', 'SKIP'] } },
+      take,
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      select: { type: true, repo: { select: { language: true } } }
+    });
   }
 };
 export default repoRepository;

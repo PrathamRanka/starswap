@@ -4,7 +4,7 @@ import { FeedItem } from '../types/api';
 export interface FeedFilters {
   language?: string;
   minStars?: number;
-  sort?: 'trending' | 'popular' | 'recent';
+  sort?: 'trending' | 'popular' | 'recent' | 'personalized';
 }
 
 export const repositoryApi = {
