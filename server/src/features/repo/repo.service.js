@@ -3,7 +3,6 @@ import authRepository from '../auth/auth.repository.js';
 import githubClient from '../../utils/githubClient.js';
 import redis from '../../config/redis.js';
 import prisma from '../../config/prisma.js';
-import swipeService from '../swipe/swipe.service.js';
 
 class CustomError extends Error {
   constructor(message, statusCode) {
@@ -168,9 +167,6 @@ const repoService = {
   },
 
   async generateFeed(userId, cursorId, limit = 10, filters = {}) {
-    // Fire-and-forget background worker to purge un-starred repos from the local database
-    swipeService.syncStaleSwipes(userId).catch(e => console.error('[Background Sync Error]', e.message));
-
     const filterKey = Buffer.from(JSON.stringify({ ...filters, limit })).toString('base64url');
     const cacheKey = `feed:cache:${userId}:${cursorId || 'start'}:${filterKey}`;
     
