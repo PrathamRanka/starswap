@@ -51,7 +51,7 @@ cd starswap
 cp .env.example .env
 ```
 
-Edit `.env`. Set a strong `SESSION_SECRET`, a GitHub OAuth client ID and secret, and use `http://localhost` for `APP_URL` and `FRONTEND_URL`. Set the GitHub OAuth callback to `http://localhost/api/v1/auth/github/callback`.
+Edit `.env`. Set a strong `SESSION_SECRET`, a GitHub OAuth client ID and secret, and keep `APP_DOMAIN=:80` and `FRONTEND_URL=http://localhost`. Set the GitHub OAuth callback to `http://localhost/api/v1/auth/github/callback`.
 
 Then start the stack:
 
