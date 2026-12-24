@@ -1,6 +1,6 @@
 # StarSwap agent instructions
 
-Read this file before changing the repository. For product intent and engineering context, also read [the PRD](docs/product/PRD.md), [the codebase map](docs/architecture/codebase-map.md), and [the agent system prompt](docs/ai/agent-system-prompt.md).
+Read this file before changing the repository. For product intent and engineering context, also read [the PRD](docs/product/PRD.md), [the codebase map](docs/architecture/codebase-map.md), and [the agent system prompt](docs/ai/agent-system-prompt.md). For human/agent collaboration, follow the [AI-assisted engineering handbook](docs/ai/README.md), especially its [workflow](docs/ai/agent-workflow.md), [role contracts](docs/ai/agent-contracts.md), [approval policy](docs/ai/approval-policy.md), and [testing playbook](docs/ai/testing-playbook.md).
 
 ## Project invariants
 
