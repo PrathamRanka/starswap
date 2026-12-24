@@ -9,8 +9,10 @@ This directory contains maintained product, engineering, deployment, and operati
 | Runtime roles, design patterns and scaling | [Runtime architecture and scaling](architecture/runtime-and-scaling.md) |
 | VM deployment | [AWS / Oracle Cloud guide](deployment/aws-ec2-oracle-cloud.md) |
 | Runtime configuration | [Configuration reference](deployment/configuration.md) |
-| Backups, restore and operations | [Operations runbook](operations/runbook.md) |
+| Backups, restore and alert response | [Operations runbook](operations/runbook.md) |
 | Security and releases | [Reliability and release engineering](operations/reliability-security-release.md) |
+| Monitoring, metrics and starter SLOs | [Monitoring guide](../ops/monitoring/README.md) |
+| Staging load checks | [Performance checks](../ops/performance/README.md) |
 | Engineering lifecycle | [SDLC](process/sdlc.md) |
 | Architecture decisions | [ADR process](process/architecture-decisions.md) |
 
@@ -18,6 +20,8 @@ This directory contains maintained product, engineering, deployment, and operati
 
 - **Production topology** explains the deployed components, network boundaries, API/worker split, and operational scaling boundary.
 - **Runtime architecture and scaling** explains the modular-monolith structure, repository/strategy/adapter patterns, Redis leases, transactional outbox, retries, circuit breaker, bulkhead, observability, and performance-testing approach.
+- **Monitoring** documents Prometheus scrape setup, metric families, alert examples, and proposed SLO thresholds.
+- **Performance checks** describes safe staging benchmarks and the evidence to record. The current smoke test is not a production capacity benchmark.
 
 ## Maintenance rules
 

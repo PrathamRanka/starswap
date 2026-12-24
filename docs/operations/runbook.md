@@ -107,4 +107,4 @@ The Compose baseline applies memory/CPU ceilings to each container, caps Redis a
 
 ## Scheduled jobs
 
-The backend runs the durable GitHub star outbox worker every 10 seconds, the GitHub repository sync every five minutes, the leaderboard reconciliation hourly, and stale swipe reconciliation every 30 minutes. Inspect backend logs for `Outbox event processing failed`, `Outbox worker batch failed`, and reconciliation job failures. Persistent failed outbox events require the user to reconnect GitHub or an operator to inspect the recorded `lastError` in the `OutboxEvent` table.
+The worker runs the durable GitHub star outbox poll every 5 seconds, the GitHub repository sync every five minutes, the leaderboard reconciliation hourly, and stale swipe reconciliation every 30 minutes. Inspect backend logs for `Outbox event processing failed`, `Outbox worker batch failed`, and reconciliation job failures. Persistent failed outbox events require the user to reconnect GitHub or an operator to inspect the recorded `lastError` in the `OutboxEvent` table.

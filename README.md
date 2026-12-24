@@ -77,20 +77,24 @@ For separate frontend/backend development, see [Local development](docs/developm
 - [Reliability, security and release engineering](docs/operations/reliability-security-release.md)
 - [Production topology](docs/architecture/production-topology.md)
 - [Runtime architecture and scaling](docs/architecture/runtime-and-scaling.md)
+- [Monitoring and starter SLOs](ops/monitoring/README.md)
+- [Staging performance checks](ops/performance/README.md)
 
 ## Health and observability
 
-- GET /health/live: process liveness
-- GET /health/ready: PostgreSQL and Redis readiness
-- GET /metrics: protected API Prometheus metrics when METRICS_TOKEN is configured
-- Worker metrics: internal Prometheus endpoint on port 5001
-- Responses include X-Request-Id for log correlation
+- `GET /health/live`: process liveness
+- `GET /health/ready`: PostgreSQL and Redis readiness
+- `GET /metrics`: protected API Prometheus metrics when `METRICS_TOKEN` is configured
+- Worker metrics: internal Prometheus endpoint on port 5001, private network only
+- Responses include `X-Request-Id` and `X-Trace-Id` for log correlation
 
-The current trace implementation propagates request/trace context into structured logs. It does not yet export OpenTelemetry spans to a tracing backend.
+HTTP latency is exported as a Prometheus histogram with cumulative buckets. API and worker process metrics include memory and uptime gauges. The worker metrics endpoint is not authenticated, so never publish port 5001 or route it through Caddy.
+
+The current trace implementation propagates request/trace context into structured logs. It does not export OpenTelemetry spans to a tracing backend. See [Monitoring and starter SLOs](ops/monitoring/README.md) for metric families, Prometheus configuration, and alert examples.
 
 ## Tests and CI
 
-Backend tests: cd server && npm test. Frontend browser tests: cd client && npm run test:e2e. CI validates Prisma, backend tests, frontend lint/build, Playwright, Compose/Caddy configuration, and production image builds. Version tags publish images to GHCR. Optional VM deployment requires repository secrets.
+Backend tests: `cd server && npm test`. Frontend browser tests: `cd client && npm run test:e2e`. CI validates Prisma, backend tests, frontend lint/build, Playwright, Compose/Caddy configuration, and production image builds. Version tags publish images to GHCR. Optional VM deployment requires repository secrets.
 
 The manual k6 workflow is intended for staging. No production throughput or latency claims are made until a representative benchmark has been run against a deployed environment.
 

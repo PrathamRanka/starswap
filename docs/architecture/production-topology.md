@@ -62,7 +62,9 @@ Outbox delivery is **at-least-once**, not exactly-once. A remote operation may s
 
 Compose applies per-container memory/CPU ceilings, caps Redis at 192 MB with volatile-key eviction, and rotates JSON logs (10 MB per file, five files retained). Tune these values against real VM memory and traffic before increasing concurrency.
 
-The API and worker emit Prometheus metrics for their respective runtime activity. Request and trace context is propagated into structured logs, but the current implementation does not export OpenTelemetry spans to a tracing backend.
+The API and worker emit Prometheus metrics for their respective runtime activity. HTTP request duration is a histogram, while process memory and uptime are gauges. The API metrics endpoint requires a bearer token. The worker metrics endpoint on port 5001 has no authentication middleware and must remain private. See [Monitoring and starter SLOs](../../ops/monitoring/README.md) for scrape configuration, metric names, and alert examples.
+
+Responses include `X-Request-Id` and `X-Trace-Id` for log correlation. Request/trace context is propagated within the Node.js process, but the current implementation does not export OpenTelemetry spans to a tracing backend.
 
 ## Scaling boundary
 
