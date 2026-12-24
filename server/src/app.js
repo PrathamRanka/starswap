@@ -1,19 +1,34 @@
 import express from 'express';
 import cors from 'cors';
+import helmet from 'helmet';
+import { timingSafeEqual } from 'node:crypto';
 import sessionConfig from './config/session.js';
 import errorMiddleware from './middleware/error.middleware.js';
+import { createOriginGuard } from './middleware/csrf.middleware.js';
+import { requestContext, renderPrometheusMetrics } from './middleware/requestContext.middleware.js';
 import rateLimit from 'express-rate-limit';
 import prisma from './config/prisma.js';
 import redisClient from './config/redis.js';
 
+import authRoutes from './features/auth/auth.routes.js';
+import swipeRoutes from './features/swipe/swipe.routes.js';
+import leaderboardRoutes from './features/leaderboard/leaderboard.routes.js';
+import repoRoutes from './features/repo/repo.routes.js';
+import userRoutes from './features/user/user.routes.js';
+import adminRoutes from './features/admin/admin.routes.js';
+
 const app = express();
+app.disable('x-powered-by');
 app.set('trust proxy', 1);
+app.use(requestContext);
+app.use(helmet({
+  crossOriginResourcePolicy: { policy: 'cross-origin' },
+  referrerPolicy: { policy: 'strict-origin-when-cross-origin' }
+}));
 
 if (!process.env.FRONTEND_URL) {
-  console.error('[FATAL] FRONTEND_URL environment variable is missing.');
-  process.exit(1);
+  throw new Error('FRONTEND_URL environment variable is required.');
 }
-
 const allowedOrigins = new Set(
   (process.env.FRONTEND_URLS || process.env.FRONTEND_URL)
     .split(',')
@@ -28,44 +43,41 @@ app.use(cors({
   },
   credentials: true
 }));
+app.use(express.json({ limit: '64kb' }));
+app.use(express.urlencoded({ extended: false, limit: '32kb' }));
 
-app.use(express.json());
-app.use(express.urlencoded({ extended: false }));
-
-// Liveness only confirms that the process is running.
-app.get('/health/live', (_req, res) => {
-  res.status(200).json({ status: 'ok' });
-});
-
-// Readiness checks the dependencies required to serve API requests.
+app.get('/health/live', (_req, res) => res.status(200).json({ status: 'ok' }));
 app.get('/health/ready', async (_req, res) => {
   try {
     await prisma.$queryRaw`SELECT 1`;
     if (!redisClient.isReady) throw new Error('Redis is not ready');
-    res.status(200).json({ status: 'ready' });
+    return res.status(200).json({ status: 'ready' });
   } catch {
-    res.status(503).json({ status: 'not_ready' });
+    return res.status(503).json({ status: 'not_ready' });
   }
 });
 
-// Global Rate Limiting
-const globalLimiter = rateLimit({
+const metricsToken = process.env.METRICS_TOKEN;
+app.get('/metrics', (req, res) => {
+  if (!metricsToken) return res.sendStatus(404);
+  const supplied = req.get('authorization')?.replace(/^Bearer\s+/i, '') || '';
+  const expectedBuffer = Buffer.from(metricsToken);
+  const suppliedBuffer = Buffer.from(supplied);
+  if (expectedBuffer.length !== suppliedBuffer.length || !timingSafeEqual(expectedBuffer, suppliedBuffer)) {
+    return res.sendStatus(401);
+  }
+  res.type('text/plain; version=0.0.4; charset=utf-8').send(renderPrometheusMetrics());
+});
+
+app.use(rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 600,
   standardHeaders: true,
   legacyHeaders: false,
-  message: { error: { code: 'RATE_LIMIT_EXCEEDED', message: 'Too many requests from this IP.' } }
-});
-app.use(globalLimiter);
-
+  message: { success: false, error: { code: 'RATE_LIMITED', message: 'Too many requests from this IP.' } }
+}));
 app.use(sessionConfig);
-
-import authRoutes from './features/auth/auth.routes.js';
-import swipeRoutes from './features/swipe/swipe.routes.js';
-import leaderboardRoutes from './features/leaderboard/leaderboard.routes.js';
-import repoRoutes from './features/repo/repo.routes.js';
-import userRoutes from './features/user/user.routes.js';
-import adminRoutes from './features/admin/admin.routes.js';
+app.use(createOriginGuard(allowedOrigins));
 
 app.use('/api/v1/auth', authRoutes);
 app.use('/api/v1/swipe', swipeRoutes);
