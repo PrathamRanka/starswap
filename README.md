@@ -18,7 +18,10 @@ StarSwap is a social discovery platform for open-source developers. Discover Git
 - Repository discovery feed with STAR / SKIP actions
 - Repository pitches and profile repository management
 - Community leaderboard and activity streaks
-- Redis-backed sessions, rate limiting, and leaderboard data
+- Redis-backed sessions, atomic per-user rate limiting, and leaderboard data
+- Transactional outbox with retrying GitHub star synchronization
+- Idempotent STAR / SKIP actions and request-level observability
+- Filterable discovery by language, minimum stars, and ranking mode
 - PostgreSQL persistence through Prisma
 
 ## Architecture
@@ -82,16 +85,19 @@ The same Docker Compose stack is designed for a single Linux VM, including AWS E
 - [AWS EC2 and Oracle Cloud deployment guide](./docs/deployment/aws-ec2-oracle-cloud.md)
 - [Deployment reference and environment variables](./DEPLOYMENT.md)
 - [Operations, backups and upgrades](./docs/operations/runbook.md)
+- [Security, reliability, testing and CI/CD](./docs/operations/reliability-security-release.md)
 - [Production topology](./docs/architecture/production-topology.md)
 
-## Health endpoints
+## Health and observability
 
 - `GET /health/live`: process liveness
 - `GET /health/ready`: PostgreSQL and Redis readiness
+- `GET /metrics`: protected Prometheus metrics when `METRICS_TOKEN` is configured
+- Every response includes an `X-Request-Id` for log correlation
 
-## CI
+## Tests and CI/CD
 
-GitHub Actions validates the Prisma schema, generates Prisma Client, runs frontend lint/build, and builds both production Docker images on pushes and pull requests.
+Backend tests run with `cd server && npm test`. Frontend browser smoke tests use Playwright via `cd client && npm run test:e2e`. GitHub Actions validates Prisma, runs backend tests, frontend lint/build and browser smoke tests, validates Compose/Caddy configuration, and builds both production images. Version tags publish frontend/backend images to GHCR. The optional VM deployment workflow can pull and restart those images when deployment secrets are configured.
 
 ## Contributing
 
