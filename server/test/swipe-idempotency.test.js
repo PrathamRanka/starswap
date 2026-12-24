@@ -1,21 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { resolveSwipeReplay } from '../src/features/swipe/swipe.idempotency.js';
 
-function classify(existing, requestedType) {
-  if (!existing) return { replayed: false };
-  if (existing.type !== requestedType) return { replayed: false, conflict: true };
-  return { replayed: true, swipe: existing };
-}
-
-test('repeating the same swipe is an idempotent replay', () => {
+test('repeating the same swipe returns the original action', () => {
   const swipe = { id: 'swipe-1', type: 'STAR' };
-  assert.deepEqual(classify(swipe, 'STAR'), { replayed: true, swipe });
+  assert.deepEqual(resolveSwipeReplay(swipe, 'STAR'), { swipe, replayed: true });
 });
 
 test('a different action for an already-swiped repository is a conflict', () => {
-  assert.deepEqual(classify({ id: 'swipe-1', type: 'STAR' }, 'SKIP'), { replayed: false, conflict: true });
+  assert.throws(
+    () => resolveSwipeReplay({ id: 'swipe-1', type: 'STAR' }, 'SKIP'),
+    (error) => error.statusCode === 409 && error.code === 'SWIPE_CONFLICT'
+  );
 });
 
-test('a first swipe is not a replay', () => {
-  assert.deepEqual(classify(null, 'STAR'), { replayed: false });
+test('a first swipe proceeds to creation', () => {
+  assert.equal(resolveSwipeReplay(null, 'STAR'), null);
 });
