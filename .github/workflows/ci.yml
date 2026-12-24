@@ -39,6 +39,8 @@ jobs:
           cache: npm
           cache-dependency-path: server/package-lock.json
       - run: npm ci
+      - name: Run backend tests
+        run: npm test
       - name: Validate Prisma schema
         run: npx prisma validate
         env:
@@ -69,3 +71,9 @@ jobs:
           BACKEND_ORIGIN: http://backend:5000
       - name: Build frontend Docker image
         run: docker build -t starswap-frontend:ci .
+      - name: Install Playwright
+        run: npm install --no-save @playwright/test
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Run browser smoke tests
+        run: npm run test:e2e
