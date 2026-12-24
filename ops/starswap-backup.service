@@ -5,7 +5,7 @@ After=docker.service
 
 [Service]
 Type=oneshot
-User=starswap
+User=ubuntu
 Group=docker
 WorkingDirectory=/opt/starswap
 EnvironmentFile=-/etc/starswap/backup.env
