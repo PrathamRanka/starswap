@@ -23,12 +23,12 @@ StarSwap is a social discovery platform for open-source developers. Discover Git
 
 ## Architecture
 
-The browser talks to one public application origin. Caddy routes API and health requests to the Express backend and all other requests to the Next.js frontend. The backend connects to private PostgreSQL and Redis services on the Docker network.
+The browser talks to one public application origin. Caddy routes API and health requests to the Express backend and all other requests to the Next.js frontend. It rewrites the public `/api/*` prefix to the backend's versioned `/api/v1/*` routes. The backend connects to private PostgreSQL and Redis services on the Docker network.
 
 ```mermaid
 flowchart TB
   Browser -->|HTTPS| Caddy
-  Caddy -->|/api/* and /health/*| API[Express API]
+  Caddy -->|/api/* → /api/v1/* and /health/*| API[Express API]
   Caddy -->|Pages and assets| Web[Next.js]
   API --> Postgres[(PostgreSQL)]
   API --> Redis[(Redis)]
@@ -51,7 +51,7 @@ cd starswap
 cp .env.example .env
 ```
 
-Edit `.env`. Set a strong `SESSION_SECRET`, a GitHub OAuth client ID and secret, and keep `APP_DOMAIN=:80` and `FRONTEND_URL=http://localhost`. Set the GitHub OAuth callback to `http://localhost/api/v1/auth/github/callback`.
+Edit `.env`. Set a strong `SESSION_SECRET`, a GitHub OAuth client ID and secret, and keep `APP_DOMAIN=:80` and `FRONTEND_URL=http://localhost`. Set the GitHub OAuth callback to `http://localhost/api/auth/github/callback`.
 
 Then start the stack:
 
